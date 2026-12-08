@@ -1040,7 +1040,7 @@ const FB = { key: 'AIzaSyCPNEfi4e5nUel_k9FMiUMkdGZL1-I5Rc4', db: 'https://glimme
 const net = (u, o) => (window.SHAL_FETCH || fetch)(u, o);
 const FBK = 'soldierrun.fb';
 const TOPIC = 'srun1';   // scores {s, c: coins, m: metres, t: corners, n: name, su: Shalishoot id}
-const LOCAL = /^(localhost|127\.)/.test(location.hostname);   // test copies never post scores
+const LOCAL = /^(localhost|127\.)/.test(location.hostname) || navigator.webdriver === true || window.SR_TEST === 1;   // test copies and test browsers never post scores
 let FBS = {}; try { FBS = JSON.parse(localStorage.getItem(FBK)) || {}; } catch (e) { FBS = {}; }
 let fbId = '', fbExp = 0, fbP = null;
 const SRV = { off: 0 };

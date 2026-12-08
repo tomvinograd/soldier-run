@@ -1,8 +1,14 @@
 // בורחים מהמצ - a 3D endless runner: a soldier runs away from the military police.
 // Three lanes; swipe left/right = change lane, up = jump, down = slide (in the air: drop fast).
+// The road turns: at a corner, swipe toward the turn (a wall waits straight ahead).
 // Hitting the side of something = a stumble: the military police catch up. A second stumble while they are
-// close, or running straight into something = caught. Everything is built from simple shapes in code
-// (placeholders until real 3D models come).
+// close, running straight into something, or missing a corner = caught. Everything is built from simple
+// shapes in code (placeholders until real 3D models come).
+//
+// The road is a chain of straight segments (SEGS). Everything is placed once in world coordinates inside
+// `world`; each frame `world` is turned and shifted so the road point under the player is at the origin and
+// the road runs toward -z - so the camera code works as on a straight road, and after a corner the view
+// swings round to the new direction.
 import * as THREE from './lib/three.module.min.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +21,7 @@ const LW = 2.3, LX = [-LW, 0, LW];          // lane centres (x)
 const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const STEP = 1 / 120;
+const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 17 * (1 - Math.exp(-t / 120));   // 13 m/s, 20 after a minute, 24 after two, max 30
 
 const LS = {
@@ -35,6 +42,8 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x9a8455, 1.9);
 const sun = new THREE.DirectionalLight(0xfff3dd, 2.4);
 sun.position.set(-6, 14, 5);
 scene.add(hemi, sun);
+const world = new THREE.Group();
+scene.add(world);
 
 function fit() {
   const w = innerWidth, h = innerHeight, aspect = w / h;
@@ -46,6 +55,29 @@ function fit() {
 }
 addEventListener('resize', fit);
 fit();
+
+// ---------- the path: straight segments joined by 90-degree corners ----------
+// segment {i, start, end (path metres), ox, oz (world point of `start`), h (heading: 0 = -z, +PI/2 = +x), turn (+1 right / -1 left at its end), next}
+let SEGS = [];
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
+function pt(seg, d, x, out) {
+  const t = d - seg.start, s = Math.sin(seg.h), c = Math.cos(seg.h);
+  return out.set(seg.ox + s * t + c * x, 0, seg.oz - c * t + s * x);
+}
+function segAt(d) {
+  for (let i = SEGS.length - 1; i >= 0; i--) if (d >= SEGS[i].start) return SEGS[i];
+  return SEGS[0];
+}
+function addSeg() {
+  const p = SEGS[SEGS.length - 1];
+  if (!p) { SEGS.push({ i: 0, start: -100, end: 300 + rnd() * 120, ox: 0, oz: 100, h: 0, turn: pick([-1, 1]) }); return; }
+  pt(p, p.end, 0, v1);
+  const s = { i: p.i + 1, start: p.end, end: p.end + 230 + rnd() * 220, ox: v1.x, oz: v1.z, h: p.h + (p.turn * Math.PI) / 2, turn: pick([-1, 1]) };
+  p.next = s;
+  SEGS.push(s);
+  addCorner(p);
+}
+function place(g, seg, d, x, rot) { pt(seg, d, x, g.position); g.rotation.y = -seg.h + (rot || 0); }
 
 // ---------- materials, shapes, textures ----------
 const MATS = new Map();
@@ -87,16 +119,17 @@ const speckle = (g, w, h, n, base, spread) => {
   }
 };
 const heText = (g, txt, x, y, font, color) => { g.font = font; g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl'; g.fillText(txt, x, y); };
+const asphalt = (g, w, h) => { g.fillStyle = '#5a5b5e'; g.fillRect(0, 0, w, h); speckle(g, w, h, 2600, 70, 45); };
 
 const TX = {
   road: canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#5a5b5e'; g.fillRect(0, 0, w, h);
-    speckle(g, w, h, 2600, 70, 45);
+    asphalt(g, w, h);
     g.fillStyle = '#ece6cc';
     for (const x of [91, 164]) g.fillRect(x - 3, 0, 6, 120);
     g.fillStyle = '#e8bd3c'; g.fillRect(5, 0, 6, h); g.fillRect(w - 11, 0, 6, h);
-  }, [1, 40]),
-  sand: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); speckle(g, w, h, 900, 200, 50); }, [24, 32]),
+  }),
+  asph: canvasTex(256, 256, asphalt),
+  sand: canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); speckle(g, w, h, 900, 200, 50); }, [40, 40]),
   stripe: canvasTex(128, 16, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f4f4f4' : '#d8262b'; g.fillRect(i * 16, 0, 16, h); } }),
   camo: canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#5b6a35'; g.fillRect(0, 0, w, h);
@@ -117,6 +150,18 @@ const TX = {
   plate: canvasTex(128, 32, (g, w, h) => { g.fillStyle = '#111'; g.fillRect(0, 0, w, h); heText(g, 'צ 8' + Math.floor(10000 + rnd() * 89999), w / 2, h / 2 + 1, 'bold 22px Arial', '#fff'); }),
   shadow: canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.55)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }),
 };
+const roadMat = new THREE.MeshLambertMaterial({ map: TX.road });
+const asphMat = new THREE.MeshLambertMaterial({ map: TX.asph });
+// the corner sign: chevrons pointing the way (dir +1 = right)
+const arrowTex = [-1, 1].map((dir) => canvasTex(256, 112, (g, w, h) => {
+  g.fillStyle = '#ffd23a'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#1d1d1d'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+  g.fillStyle = '#1d1d1d';
+  for (let i = 0; i < 3; i++) {
+    const cx = 64 + i * 64, s = dir;
+    g.beginPath(); g.moveTo(cx - 18 * s, 18); g.lineTo(cx + 14 * s, 56); g.lineTo(cx - 18 * s, 94); g.lineTo(cx - 2 * s, 94); g.lineTo(cx + 30 * s, 56); g.lineTo(cx - 2 * s, 18); g.closePath(); g.fill();
+  }
+}));
 const SIGNS = ['שטח צבאי סגור', 'סע לאט - בסיס', 'ש.ג 200 מ׳', 'אסור לברוח!', 'חדר אוכל ←', 'עצור! בדיקה', 'שק"ם פתוח'];
 const signTex = SIGNS.map((s) => canvasTex(256, 112, (g, w, h) => {
   g.fillStyle = '#f2ead0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#b3261e'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10);
@@ -142,23 +187,17 @@ const POWER = {
   x2: { n: '✖2 נקודות', t: 12 },
 };
 
-// ---------- ground, road, far hills ----------
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 320), new THREE.MeshLambertMaterial({ color: 0xd9c08a, map: TX.sand }));
-ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.02, -130);
-const road = new THREE.Mesh(new THREE.PlaneGeometry(8.1, 400), new THREE.MeshLambertMaterial({ map: TX.road }));
-road.rotation.x = -Math.PI / 2; road.position.set(0, 0, -150);
-scene.add(ground, road);
-for (const s of [-1, 1]) {
-  const curb = box(scene, 0.35, 0.18, 400, 0xb9b2a0, s * 4.2, 0.09, -150);
-  curb.material = mat(0xb9b2a0);
-}
+// ---------- ground (follows the view, its pattern stays put) and far hills ----------
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: 0xd9c08a, map: TX.sand }));
+ground.rotation.x = -Math.PI / 2;
+world.add(ground);
 const hills = new THREE.Group();
-for (let i = 0; i < 14; i++) {
-  const r = 18 + rnd() * 26;
-  const h = add(hills, new THREE.SphereGeometry(r, 9, 5), mat(0xc9a56a), (rnd() - 0.5) * 380, -r * 0.62, -200 - rnd() * 60);
+for (let i = 0; i < 26; i++) {
+  const r = 18 + rnd() * 26, a = (i / 26) * Math.PI * 2 + rnd() * 0.2, R = 200 + rnd() * 40;
+  const h = add(hills, new THREE.SphereGeometry(r, 9, 5), mat(0xc9a56a), Math.cos(a) * R, -r * 0.62, Math.sin(a) * R);
   h.scale.y = 0.45;
 }
-scene.add(hills);
+world.add(hills);
 
 // ---------- people ----------
 function makeMan(o) {
@@ -195,7 +234,7 @@ function makeMan(o) {
   }
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: TX.shadow, transparent: true, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03;
-  return { root, body, legs, arms, shadow: sh, ph: rnd() * 6 };
+  return { root, body, legs, arms, shadow: sh, ph: rnd() * 6, x: 0 };
 }
 function pose(m, st, dt, rate) {
   m.ph += dt * rate;
@@ -229,10 +268,10 @@ function pose(m, st, dt, rate) {
   }
 }
 const hero = makeMan({ shirt: 0x5f6b3c, pants: 0x55613a, boot: 0x2b2117, belt: 0x3a3424, skin: 0xd9a77c, helmet: 0x4e5a30, pack: 0x4a5530, packTop: 0x3d4628 });
-scene.add(hero.root, hero.shadow);
+world.add(hero.root, hero.shadow);
 const mps = [0, 1].map((i) => {
   const m = makeMan({ shirt: 0x6b7048, pants: 0x5c6040, boot: 0x1c1c1c, belt: 0x1c1c1c, skin: i ? 0xc68f65 : 0xe0b48e, helmet: 0xf3f3f3, vest: true });
-  scene.add(m.root, m.shadow);
+  world.add(m.root, m.shadow);
   return m;
 });
 
@@ -242,7 +281,7 @@ function take(kind, build) {
   const a = POOL[kind] || (POOL[kind] = []);
   const g = a.pop() || build();
   g.visible = true; g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.set(1, 1, 1);
-  if (!g.parent) scene.add(g);
+  if (!g.parent) world.add(g);
   return g;
 }
 function give(kind, g) { g.visible = false; (POOL[kind] || (POOL[kind] = [])).push(g); }
@@ -252,7 +291,7 @@ const OB = {
   bags: { hw: 1.0, len: 0.8, y0: 0, y1: 0.85, build() {
     const g = new THREE.Group();
     for (let r = 0; r < 3; r++) for (let i = 0; i < 4 - (r === 2 ? 1 : 0); i++) {
-      const b = box(g, 0.5, 0.28, 0.72, [0xb59b6a, 0xa88d5c, 0xc2a878][(i + r) % 3], -0.76 + i * 0.5 + (r % 2) * 0.25 + (r === 2 ? 0.0 : 0), 0.15 + r * 0.28, -0.4);
+      const b = box(g, 0.5, 0.28, 0.72, [0xb59b6a, 0xa88d5c, 0xc2a878][(i + r) % 3], -0.76 + i * 0.5 + (r % 2) * 0.25, 0.15 + r * 0.28, -0.4);
       b.rotation.y = (rnd() - 0.5) * 0.12;
     }
     return g;
@@ -300,7 +339,27 @@ const OB = {
 };
 const ACT = ['bags', 'wire', 'boom', 'net'];
 
+const roadGeo = new THREE.PlaneGeometry(8.1, 10); roadGeo.rotateX(-Math.PI / 2); roadGeo.translate(0, 0, -5);
 const PROP = {
+  road() {   // 10 m of road (scaled shorter before a corner), from its origin toward -z
+    const g = new THREE.Group();
+    add(g, roadGeo, roadMat, 0, 0, 0);
+    for (const s of [-1, 1]) box(g, 0.35, 0.18, 10, 0xb9b2a0, s * 4.2, 0.09, -5);
+    return g;
+  },
+  corner() {   // the corner square + the wall straight ahead + the arrow sign; built for a right turn, mirrored for left
+    const g = new THREE.Group();
+    const sq = add(g, new THREE.PlaneGeometry(8.1, 8.1), asphMat, 0, 0.001, 0);
+    sq.rotation.x = -Math.PI / 2;
+    box(g, 8.8, 0.18, 0.35, 0xb9b2a0, 0, 0.09, -4.22);
+    box(g, 0.35, 0.18, 8.1, 0xb9b2a0, -4.2, 0.09, 0);
+    box(g, 12, 2.6, 1.0, 0x9c9a90, 0, 1.3, -5.1);
+    for (let i = 0; i < 11; i++) box(g, 1.0, 0.3, 0.8, [0xb59b6a, 0xa88d5c][i % 2], -5 + i, 2.75, -5.1);
+    const sign = add(g, new THREE.PlaneGeometry(3.4, 1.5), new THREE.MeshBasicMaterial({ map: arrowTex[1] }), 0, 1.5, -4.58);
+    g.userData.sign = sign;
+    const tower = PROP.tower(); tower.position.set(5.5, 0, -6.5); g.add(tower);
+    return g;
+  },
   fence() {
     const g = new THREE.Group();
     for (const z of [0, -6]) box(g, 0.12, 2.3, 0.12, 0x6d6d6d, 0, 1.15, z);
@@ -394,16 +453,14 @@ const PROP = {
   lamp() {
     const g = new THREE.Group();
     box(g, 0.12, 5, 0.12, 0x4a4a4a, 0, 2.5, 0);
-    box(g, 1.3, 0.1, 0.12, 0x4a4a4a, 0, 5, 0).userData.arm = 1;
-    const b = add(g, new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }), 0, 4.85, 0);
-    b.userData.bulb = 1;
+    box(g, 1.3, 0.1, 0.12, 0x4a4a4a, 0, 5, 0);
+    add(g, new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0b0 }), 0, 4.85, 0);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.shadow, color: 0xffe9a0, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
     glow.scale.set(3, 3, 1); glow.position.set(0, 4.85, 0); g.add(glow);
-    g.userData.glow = glow;
     return g;
   },
 };
-// what grows beside the road in each part of the run
+// what grows beside the road in each part of the run: [kind, weight, min x, max x]
 const THEMES = [
   { name: '📍 הבסיס', sky: 0x9fd0ee, fog: 0xcfe3ee, ground: 0xd9c08a, hill: 0xc9a56a, hs: 0xffffff, hg: 0x9a8455, hi: 1.9, sc: 0xfff3dd, si: 2.4, fence: true,
     props: [['barracks', 3, 9, 13], ['tower', 2, 7.5, 9], ['tent', 3, 8, 12], ['tank', 1, 8, 12], ['flag', 1, 7, 9], ['sign', 2, 6.2, 6.6], ['container', 2, 8, 13], ['jeep', 2, 7, 10]] },
@@ -414,6 +471,8 @@ const THEMES = [
 ];
 const ZONE_LEN = 900;
 const zoneOf = (d) => Math.floor(Math.max(0, d) / ZONE_LEN) % THEMES.length;
+// props keep away from corners (the other road passes there)
+const nearCorner = (seg, d, m) => d > seg.end - m || (seg.i > 0 && d < seg.start + m);
 
 // ---------- coins (one instanced mesh) ----------
 const MAXC = 220;
@@ -422,7 +481,7 @@ coinGeo.rotateX(Math.PI / 2);
 const coinMesh = new THREE.InstancedMesh(coinGeo, new THREE.MeshLambertMaterial({ color: 0xffc83d, emissive: 0x6a4200 }), MAXC);
 coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 coinMesh.frustumCulled = false;
-scene.add(coinMesh);
+world.add(coinMesh);
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpV = new THREE.Vector3(), tmpS = new THREE.Vector3(1, 1, 1), ZERO = new THREE.Vector3(0, 0, 0);
 
 // ---------- game state ----------
@@ -430,7 +489,8 @@ const S = {
   state: 'menu', paused: false, t: 0, dist: 0, spd: 0, score: 0, coins: 0,
   lane: 1, prevLane: 1, x: 0, y: 0, vy: 0, air: false, drop: false, slide: 0, inv: 0,
   chaseUntil: -1, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0 },
-  genD: 0, lastEnd: 0, nextPow: 0, propD: [0, 0], fenceD: 0, lampD: 0, zone: 0, shake: 0,
+  genD: 0, lastEnd: 0, nextPow: 0, propD: [0, 0], fenceD: 0, lampD: 0, roadD: 0, zone: 0, shake: 0,
+  seg: null, turnOK: false, turns: 0, viewH: 0, aoff: new THREE.Vector3(), lean: 0, heroTurn: 0,
   tut: LS.get('tut', '') !== 'done', hinted: {},
 };
 let OBS = [], PROPS = [], COINS = [], POWS = [];
@@ -442,13 +502,18 @@ function clearTrack() {
 }
 
 function spawnObs(kind, lane, d) {
-  const def = OB[kind];
+  const def = OB[kind], seg = segAt(d);
   const g = take(kind, def.build);
-  const o = { kind, g, lane, x: LX[lane], d, len: def.len, hw: def.hw, y0: def.y0, y1: def.y1, pd: false, px: false, dead: false };
+  place(g, seg, d, LX[lane]);
+  const o = { kind, g, seg, lane, x: LX[lane], d, len: def.len, hw: def.hw, y0: def.y0, y1: def.y1, pd: false, px: false, dead: false };
   OBS.push(o);
   return o;
 }
-function coinAt(d, lane, y) { if (COINS.length < MAXC) COINS.push({ d, x: LX[lane], y, got: false }); }
+function coinAt(d, lane, y) {
+  if (COINS.length >= MAXC) return;
+  const p = pt(segAt(d), d, LX[lane], new THREE.Vector3()); p.y = y;
+  COINS.push({ d, p, got: false });
+}
 function coinLine(lane, d0, d1, y) { for (let d = d0; d <= d1; d += 2.4) coinAt(d, lane, y === undefined ? 0.9 : y); }
 function spawnPow(lane, d) {
   const type = pick(Object.keys(POWER));
@@ -460,15 +525,19 @@ function spawnPow(lane, d) {
     return gg;
   });
   g.userData.b.material.map = iconTex[type]; g.userData.b.material.needsUpdate = true;
-  POWS.push({ g, type, d, x: LX[lane], got: false });
+  const seg = segAt(d);
+  place(g, seg, d, LX[lane]);
+  POWS.push({ g, type, d, p: g.position.clone(), got: false });
 }
 
-// one row of obstacles, then a gap that grows with the speed
+// one row of obstacles, then a gap that grows with the speed; nothing from 30 m before a corner to 20 m after it
 function genRow() {
-  const d = S.genD;
+  const d = S.genD, seg = segAt(d);
+  if (d > seg.end - 30) { S.genD = S.lastEnd = seg.end + 20; return; }
   const spd = speedAt(S.t + Math.max(0, d - S.dist) / Math.max(S.spd, 8));
   const gap = Math.max(17, spd * 1.3) + rnd() * 9;
-  if (d < 70) { coinLine(1, d, d + gap - 3); S.lastEnd = d; S.genD = d + gap; return; }
+  const room = seg.end - 30 - d;   // metres left before the corner zone
+  if (d < 70) { coinLine(1, d, Math.min(d + gap - 3, d + room)); S.lastEnd = d; S.genD = d + gap; return; }
   const lvl = clamp((d - 70) / 2600, 0, 1);
   const lanes = [null, null, null];
   const r = rnd(), anyT = () => (rnd() < 0.3 ? 'truck' : pick(ACT));
@@ -478,6 +547,7 @@ function genRow() {
     for (let i = 0; i < 3; i++) if (i !== free) lanes[i] = rnd() < 0.45 ? 'truck' : pick(ACT);
     if (rnd() < lvl * 0.45) lanes[free] = pick(ACT);
   } else for (let i = 0; i < 3; i++) lanes[i] = anyT();
+  for (let i = 0; i < 3; i++) if (lanes[i] === 'truck' && room < 10) lanes[i] = pick(ACT);   // a truck must end before the corner zone
   if (lanes.every((t) => t === 'truck')) lanes[Math.floor(rnd() * 3)] = pick(ACT);
   let maxLen = 1;
   lanes.forEach((t, i) => { if (t) maxLen = Math.max(maxLen, spawnObs(t, i, d).len); });
@@ -501,11 +571,36 @@ function genRow() {
   S.genD = d + maxLen + gap;
 }
 
+// a corner at the end of seg: the square, the wall ahead and the sign, pointing the turn
+function addCorner(seg) {
+  const g = take('corner', PROP.corner);
+  place(g, seg, seg.end, 0);
+  g.scale.x = seg.turn;   // the model is a right turn; -1 mirrors it
+  g.userData.sign.material.map = arrowTex[seg.turn > 0 ? 1 : 0];
+  g.userData.sign.scale.x = seg.turn;   // keep the sign the right way round after the mirror
+  PROPS.push({ kind: 'corner', g, d: seg.end + 8 });
+}
+
 function spawnProps() {
   const ahead = S.dist + 200;
+  while (SEGS[SEGS.length - 1].end < S.dist + 320) addSeg();
+  // road pieces
+  while (S.roadD < ahead) {
+    const seg = segAt(S.roadD);
+    if (seg.i > 0 && S.roadD < seg.start + HALF_ROAD) { S.roadD = seg.start + HALF_ROAD; continue; }
+    const L = Math.min(10, seg.end - HALF_ROAD - S.roadD);
+    if (L < 0.05) { S.roadD = seg.end + HALF_ROAD; continue; }
+    const g = take('road', PROP.road);
+    place(g, seg, S.roadD, 0);
+    g.scale.z = L / 10;
+    PROPS.push({ kind: 'road', g, d: S.roadD + L });
+    S.roadD += L;
+  }
   for (const side of [0, 1]) {
     while (S.propD[side] < ahead) {
-      const d = S.propD[side], th = THEMES[zoneOf(d)];
+      const d = S.propD[side], seg = segAt(d);
+      if (nearCorner(seg, d, 14)) { S.propD[side] = d + 5; continue; }
+      const th = THEMES[zoneOf(d)];
       const list = [];
       for (const [k, w, x0, x1] of th.props) for (let i = 0; i < w; i++) list.push([k, x0, x1]);
       const [kind, x0, x1] = pick(list);
@@ -513,29 +608,28 @@ function spawnProps() {
       const sx = side ? 1 : -1;
       const x = sx * (x0 + rnd() * (x1 - x0));
       if (kind === 'sign') { g.userData.face.material.map = pick(signTex); g.userData.face.material.needsUpdate = true; }
-      if (kind === 'flag' || kind === 'palm') g.rotation.y = rnd() * 6;
-      else if (kind !== 'sign') g.rotation.y = sx * (kind === 'barracks' || kind === 'container' ? 0 : (rnd() - 0.5) * 0.5);
-      PROPS.push({ kind, g, x, d });
+      const rot = kind === 'flag' || kind === 'palm' ? rnd() * 6 : kind === 'sign' || kind === 'barracks' || kind === 'container' ? 0 : sx * (rnd() - 0.5) * 0.5;
+      place(g, seg, d, x, rot);
+      PROPS.push({ kind, g, d });
       const len = { barracks: 10, container: 7, tankV: 7, tent: 5, tank: 4, tower: 4, jeep: 5 }[kind] || 3;
       S.propD[side] = d + len + 4 + rnd() * 12;
     }
   }
   while (S.fenceD < ahead) {
-    if (THEMES[zoneOf(S.fenceD)].fence) for (const s of [-1, 1]) PROPS.push({ kind: 'fence', g: take('fence', PROP.fence), x: s * 5.6, d: S.fenceD });
+    const seg = segAt(S.fenceD);
+    if (nearCorner(seg, S.fenceD, 13)) { S.fenceD += 4; continue; }
+    if (THEMES[zoneOf(S.fenceD)].fence) for (const s of [-1, 1]) { const g = take('fence', PROP.fence); place(g, seg, S.fenceD, s * 5.6); PROPS.push({ kind: 'fence', g, d: S.fenceD }); }
     S.fenceD += 12;
   }
   while (S.lampD < ahead) {
-    if (THEMES[zoneOf(S.lampD)].lamps) for (const s of [-1, 1]) {
-      const g = take('lamp', PROP.lamp);
-      g.rotation.y = s > 0 ? Math.PI : 0;
-      PROPS.push({ kind: 'lamp', g, x: s * 4.9, d: S.lampD });
-    }
+    const seg = segAt(S.lampD);
+    if (nearCorner(seg, S.lampD, 10)) { S.lampD += 4; continue; }
+    if (THEMES[zoneOf(S.lampD)].lamps) for (const s of [-1, 1]) { const g = take('lamp', PROP.lamp); place(g, seg, S.lampD, s * 4.9, s > 0 ? Math.PI : 0); PROPS.push({ kind: 'lamp', g, d: S.lampD }); }
     S.lampD += 24;
   }
 }
 
 // ---------- theme colours (blend in when a new part starts) ----------
-const COL = { sky: new THREE.Color(), fog: new THREE.Color(), ground: new THREE.Color(), hill: new THREE.Color(), hs: new THREE.Color(), hg: new THREE.Color(), sc: new THREE.Color() };
 const cA = new THREE.Color(), cB = new THREE.Color();
 function applyTheme(dt) {
   const th = THEMES[S.zone], k = dt < 0 ? 1 : damp(1.2, dt);
@@ -544,7 +638,8 @@ function applyTheme(dt) {
   mix(hills.children[0].material.color, th.hill);
   mix(hemi.color, th.hs); mix(hemi.groundColor, th.hg); mix(sun.color, th.sc);
   hemi.intensity += (th.hi - hemi.intensity) * k; sun.intensity += (th.si - sun.intensity) * k;
-  road.material.color.lerp(cA.setScalar(th.lamps ? 0.55 : 1), k);
+  cA.setScalar(th.lamps ? 0.55 : 1);
+  roadMat.color.lerp(cA, k); asphMat.color.lerp(cA, k);
 }
 
 // ---------- sound (made in the browser, no files) ----------
@@ -588,6 +683,7 @@ const SFX = {
   slide: () => noise(0.28, 0.16, 1200),
   land: () => noise(0.08, 0.1, 400),
   lane: () => noise(0.06, 0.05, 2500),
+  turn: () => { noise(0.18, 0.1, 1800); tone(500, 0.12, 'triangle', 0.08, 1.5); },
   bump: () => { noise(0.25, 0.35, 260); tone(140, 0.25, 'sine', 0.25, 0.5); },
   crash: () => { noise(0.5, 0.5, 300); tone(110, 0.5, 'sawtooth', 0.12, 0.4); },
   power: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.14, 'square', 0.04, 0, i * 0.07)),
@@ -623,14 +719,15 @@ const myName = () => ($('name').value.trim() || 'חייל').slice(0, 12);
 function resetWorld() {   // a fresh road from metre 0 (props too, so every run starts in the base)
   clearTrack();
   for (const p of PROPS) give(p.kind, p.g);
-  PROPS = [];
-  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, zone: 0 });
+  PROPS = []; SEGS = [];
+  addSeg();
+  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, roadD: -40, zone: 0, seg: SEGS[0], turnOK: false, turns: 0, viewH: 0, lean: 0, heroTurn: 0 });
+  S.aoff.set(0, 0, 0);
 }
 function resetRun() {
   resetWorld();
   Object.assign(S, { t: 0, score: 0, coins: 0, lane: 1, prevLane: 1, x: 0, y: 0, vy: 0, air: false, drop: false, slide: 0, inv: 0,
     chaseUntil: 3, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0 }, genD: 30, lastEnd: 0, nextPow: 250, shake: 0, hinted: {} });
-  hero.root.rotation.set(0, 0, 0);
 }
 function start() {
   const a = audio();
@@ -645,7 +742,7 @@ function start() {
 function pause() { if (S.state !== 'play' || S.paused) return; S.paused = true; show('pause'); }
 window.SR_PAUSE = pause;   // Shalishoot calls it when the player leaves the game's frame
 function resume() { S.paused = false; show(''); last = performance.now(); }
-function toMenu() { S.state = 'menu'; S.paused = false; resetWorld(); show('menu'); bestLine(); hero.root.rotation.set(0, 0, 0); }
+function toMenu() { S.state = 'menu'; S.paused = false; resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0 }); show('menu'); bestLine(); }
 $('playBtn').onclick = start;
 $('againBtn').onclick = start;
 $('pauseBtn').onclick = (e) => { e.stopPropagation(); pause(); };
@@ -655,9 +752,13 @@ $('overMenuBtn').onclick = toMenu;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 const CAUGHT_LINES = ['המצ תפס אותך - 7 ימי מחבוש 😬', 'נתפסת! חוזרים לבסיס...', 'נשפטת על בריחה. בפעם הבאה מהר יותר!', 'סוף הריצה - המצ לא סולח', 'נתפסת. איפה הגימלים כשצריך אותם?'];
-function caught() {
+const WALL_LINES = ['רצת ישר לתוך הקיר 🧱 - המצ רק היה צריך לאסוף אותך', 'שכחת לפנות! הקיר ניצח', 'בפנייה מחליקים הצידה - הקיר לא זז'];
+let wallHit = false;
+function caught(wall) {
   if (S.state !== 'play') return;
+  wallHit = !!wall;
   S.state = 'caught'; S.caughtT = 0; S.shake = 0.5;
+  if (wall) S.spd = 0;
   SFX.crash(); whistle(0.35);
   $('hint').hidden = true;
 }
@@ -667,7 +768,7 @@ function finish() {
   if (rec) LS.set('best', score);
   if (S.tut) { S.tut = false; LS.set('tut', 'done'); }
   $('overTitle').textContent = '🚨 נתפסת!';
-  $('overLine').textContent = pick(CAUGHT_LINES);
+  $('overLine').textContent = pick(wallHit ? WALL_LINES : CAUGHT_LINES);
   $('overScore').textContent = score;
   $('overCoins').innerHTML = '<span class="coin"></span> ' + S.coins;
   $('overMeters').textContent = '🏃 ' + Math.floor(S.dist) + ' מ׳';
@@ -675,15 +776,18 @@ function finish() {
   $('overBest').textContent = rec ? '' : 'השיא שלך: ' + best;
   show('over');
   const su = SHAL && typeof SHAL.shalU === 'function' ? SHAL.shalU() : '';
-  const row = { s: score, c: S.coins, m: Math.floor(S.dist), n: myName() };
+  const row = { s: score, c: S.coins, m: Math.floor(S.dist), t: S.turns, n: myName() };
   if (su) row.su = su;
   if (score > 0 && !LOCAL) fbPost(TOPIC, row).then(() => { BD.cache = null; if (rec && su) recCheck(score, best, row.n); });
 }
 
 // ---------- input: swipes and keys ----------
+const turnWindow = () => Math.max(9, S.spd * 0.45);   // how early before a corner a turn swipe counts (metres)
 function act(dir) {
   if (S.state !== 'play' || S.paused) return;
   if (dir === 'L' || dir === 'R') {
+    const toEnd = S.seg.end - S.dist;
+    if (!S.turnOK && toEnd < turnWindow() && toEnd > -2.5 && (dir === 'R') === (S.seg.turn > 0)) { S.turnOK = true; SFX.turn(); $('hint').hidden = true; return; }
     const nl = clamp(S.lane + (dir === 'R' ? 1 : -1), 0, 2);
     if (nl !== S.lane) { S.prevLane = S.lane; S.lane = nl; SFX.lane(); }
   } else if (dir === 'U') {
@@ -727,6 +831,20 @@ function hit(o, side) {
   }
   caught();
 }
+// round the corner: the player's world point, measured in the next segment
+function doTurn() {
+  const a = S.seg, b = a.next;
+  if (!b) return;
+  pt(a, S.dist, S.x, v1);
+  pt(a, S.dist, 0, v3);
+  const dx = v1.x - b.ox, dz = v1.z - b.oz, s = Math.sin(b.h), c = Math.cos(b.h);
+  S.dist = b.start + dx * s - dz * c;
+  S.x = dx * c + dz * s;
+  S.lane = S.prevLane = 1;
+  S.seg = b; S.turnOK = false; S.turns++;
+  pt(b, S.dist, 0, v2);
+  S.aoff.add(v3.sub(v2));   // the view's centre slides over instead of jumping
+}
 function step(dt) {
   if (S.state === 'play') {
     S.t += dt;
@@ -743,6 +861,18 @@ function step(dt) {
     S.spd = S.state === 'menu' ? 7 : 0;
     S.dist += S.spd * dt;
   }
+  // corners
+  if (S.state === 'menu' && S.dist >= S.seg.end) doTurn();
+  if (S.state === 'play') {
+    const toEnd = S.seg.end - S.dist;
+    if (S.turnOK && toEnd <= 0) doTurn();
+    else if (!S.turnOK && toEnd < -2.5) {
+      if (S.pw.shield > 0 || window.SR_GOD) { if (S.pw.shield > 0) { S.pw.shield = 0; toast('🩹 הגימלים הצילו אותך!'); } doTurn(); } else return caught(true);
+    } else if (!S.turnOK && toEnd < turnWindow() + 6 && toEnd > 0 && (S.tut || S.turns < 1) && !S.hinted['turn' + S.seg.i]) {
+      S.hinted['turn' + S.seg.i] = 1;
+      hint(S.seg.turn > 0 ? 'פנייה! החליקו ימינה ➡' : '⬅ פנייה! החליקו שמאלה');
+    }
+  }
   // body
   S.x += (LX[S.lane] - S.x) * damp(16, dt);
   if (S.air) {
@@ -753,10 +883,10 @@ function step(dt) {
   if (S.inv > 0) S.inv -= dt;
   if (S.state !== 'play') return;
   for (const k in S.pw) if (S.pw[k] > 0) S.pw[k] -= dt;
-  // obstacles
+  // obstacles (only those on my segment can touch me)
   const h = S.slide > 0 ? SLIDE_H : PH;
   for (const o of OBS) {
-    if (o.dead || o.d > S.dist + 3 || o.d + o.len < S.dist - 3) { o.pd = o.px = false; continue; }
+    if (o.dead || o.seg !== S.seg || o.d > S.dist + 3 || o.d + o.len < S.dist - 3) { o.pd = o.px = false; continue; }
     const dOv = S.dist + PD > o.d && S.dist - PD < o.d + o.len;
     const xOv = Math.abs(S.x - o.x) < o.hw + PW;
     const yOv = S.y < o.y1 && S.y + h > o.y0;
@@ -768,19 +898,22 @@ function step(dt) {
       hint({ bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב' }[o.kind]);
     }
   }
-  // coins
+  // coins and power-ups: by world distance (they may sit just round a corner)
+  const P = pt(S.seg, S.dist, S.x, v1);
   const mag = S.pw.magnet > 0;
   for (const c of COINS) {
     if (c.got) continue;
-    const ahead = c.d - S.dist;
-    if (mag && ahead < 16 && ahead > -1) { const k = damp(9, dt); c.x += (S.x - c.x) * k; c.y += (S.y + 1 - c.y) * k; c.d -= ahead * k; }
-    if (Math.abs(c.d - S.dist) < 0.8 && Math.abs(c.x - S.x) < 0.85 && c.y > S.y - 0.3 && c.y < S.y + h + 0.4) {
+    const dx = c.p.x - P.x, dz = c.p.z - P.z, d2 = dx * dx + dz * dz;
+    if (d2 > 400) continue;
+    if (mag && d2 < 256) { const k = damp(9, dt); c.p.x -= dx * k; c.p.z -= dz * k; c.p.y += (S.y + 1 - c.p.y) * k; }
+    if (d2 < 0.75 && c.p.y > S.y - 0.3 && c.p.y < S.y + h + 0.4) {
       c.got = true; S.coins++; S.score += 5 * (S.pw.x2 > 0 ? 2 : 1); SFX.coin();
     }
   }
   for (const p of POWS) {
     if (p.got) continue;
-    if (Math.abs(p.d - S.dist) < 0.9 && Math.abs(p.x - S.x) < 0.9 && S.y < 1.6) {
+    const dx = p.p.x - P.x, dz = p.p.z - P.z;
+    if (dx * dx + dz * dz < 0.8 && S.y < 1.6) {
       p.got = true; p.g.visible = false; S.pw[p.type] = POWER[p.type].t; SFX.power(); toast(POWER[p.type].n + '!');
     }
   }
@@ -793,56 +926,64 @@ function recycle() {
   POWS = POWS.filter((p) => { if (p.d < back) { give('pow', p.g); return false; } return true; });
   COINS = COINS.filter((c) => !c.got && c.d > back);
   PROPS = PROPS.filter((p) => { if (p.d < S.dist - 30) { give(p.kind, p.g); return false; } return true; });
+  while (SEGS.length > 3 && SEGS[1].end < S.dist - 120) SEGS.shift();   // keep the last corners for the police behind me
 }
 
 // ---------- drawing ----------
 const camPos = new THREE.Vector3(5, 2.6, -6), camLook = new THREE.Vector3(0, 1.2, 0), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
-function placeMan(m, x, y, z, rotY) {
-  m.root.position.set(x, y, z); m.root.rotation.y = rotY || 0;
-  m.shadow.position.set(x, 0.03, z);
+const anchor = new THREE.Vector3();
+function placeMan(m, seg, d, x, y, rot) {
+  pt(seg, d, x, m.root.position); m.root.position.y = y;
+  m.root.rotation.y = -seg.h + (rot || 0);
+  m.shadow.position.set(m.root.position.x, 0.03, m.root.position.z);
   const s = clamp(1 - y * 0.25, 0.4, 1); m.shadow.scale.set(s, s, s);
 }
 function draw(dt) {
-  const D = S.dist;
-  for (const o of OBS) o.g.position.set(o.x, 0, -(o.d - D));
-  for (const p of PROPS) p.g.position.set(p.x, 0, -(p.d - D));
   const tt = performance.now() / 1000;
-  for (const p of POWS) { p.g.position.set(p.x, 1.0 + Math.sin(tt * 3) * 0.15, -(p.d - D)); p.g.userData.b.rotation.y = tt * 2; p.g.userData.ring.rotation.y = -tt * 1.5; }
+  // the view: the road point under me at the origin, my heading toward -z (the turn swings in)
+  S.aoff.multiplyScalar(Math.exp(-dt * 6));
+  pt(S.seg, S.dist, 0, anchor).add(S.aoff);
+  S.viewH += (S.seg.h - S.viewH) * damp(S.state === 'menu' ? 3 : 7, dt);
+  const c = Math.cos(S.viewH), s = Math.sin(S.viewH);
+  world.rotation.y = S.viewH;
+  world.position.set(-(anchor.x * c + anchor.z * s), 0, -(-anchor.x * s + anchor.z * c));
+  ground.position.set(anchor.x, -0.02, anchor.z);
+  TX.sand.offset.set(anchor.x / 10, -anchor.z / 10);
+  hills.position.set(anchor.x, 0, anchor.z);
+  for (const p of POWS) { p.g.position.y = 1.0 + Math.sin(tt * 3) * 0.15; p.g.userData.b.rotation.y = tt * 2; p.g.userData.ring.rotation.y = -tt * 1.5; }
   let n = 0;
   tmpQ.setFromEuler(tmpE.set(0, tt * 3, 0));
-  for (const c of COINS) {
-    if (c.got || n >= MAXC) continue;
-    tmpV.set(c.x, c.y, -(c.d - D));
-    if (tmpV.z < -200) continue;
-    tmpM.compose(tmpV, tmpQ, tmpS); coinMesh.setMatrixAt(n++, tmpM);
+  for (const cn of COINS) {
+    if (cn.got || n >= MAXC || cn.d > S.dist + 200) continue;
+    tmpM.compose(cn.p, tmpQ, tmpS); coinMesh.setMatrixAt(n++, tmpM);
   }
   tmpM.compose(ZERO, tmpQ, tmpV.set(0, 0, 0));
   for (let i = n; i < coinMesh.count; i++) coinMesh.setMatrixAt(i, tmpM);
   coinMesh.instanceMatrix.needsUpdate = true;
-  TX.road.offset.y = D / 10; TX.sand.offset.y = D / 10;
-  // hero
+  // hero: leans into a turn he has swiped for; turns round with hands up when caught
   const rate = 7 + S.spd * 0.42;
   if (S.state === 'menu' || S.state === 'icon') pose(hero, 'run', dt, 6.5);
-  else if (S.state === 'caught' || S.state === 'over') {
-    pose(hero, S.caughtT > 0.35 || S.state === 'over' ? 'hands' : 'run', dt, rate);
-    hero.root.rotation.y += (Math.PI - hero.root.rotation.y) * damp(5, dt);
-  } else pose(hero, S.air ? 'jump' : S.slide > 0 ? 'slide' : 'run', dt, rate);
-  placeMan(hero, S.x, S.y, 0, hero.root.rotation.y);
+  else if (S.state === 'caught' || S.state === 'over') pose(hero, S.caughtT > 0.35 || S.state === 'over' ? 'hands' : 'run', dt, rate);
+  else pose(hero, S.air ? 'jump' : S.slide > 0 ? 'slide' : 'run', dt, rate);
+  S.lean += ((S.turnOK ? -S.seg.turn * 0.55 : 0) - S.lean) * damp(10, dt);
+  S.heroTurn += ((S.state === 'caught' || S.state === 'over' ? Math.PI : 0) - S.heroTurn) * damp(5, dt);
+  placeMan(hero, S.seg, S.dist, S.x, S.y, S.lean + S.heroTurn);
   if (S.inv > 0 && S.state === 'play') hero.root.visible = Math.floor(tt * 14) % 2 === 0; else hero.root.visible = true;
-  // the military police: right behind when chasing, far back otherwise
+  // the military police: right behind when chasing, far back otherwise (round the last corner too)
   const chasing = S.state === 'menu' || S.state === 'icon' || S.state === 'caught' || S.state === 'over' || S.t < S.chaseUntil;
   S.chaseC += ((chasing ? 1 : 0) - S.chaseC) * damp(chasing ? 3 : 0.7, dt);
   const near = S.state === 'caught' || S.state === 'over';
   mps.forEach((m, i) => {
     const side = i ? 1 : -1;
-    const z = near ? 1.15 + i * 0.25 : S.state === 'menu' || S.state === 'icon' ? 3.2 + i * 0.6 : 1.9 + i * 0.5 + (1 - S.chaseC) * 9;
-    const tx = S.x + side * (near ? 0.75 : 0.85);
-    m.root.position.x += (tx - m.root.position.x) * damp(near ? 6 : 4, dt);
-    placeMan(m, m.root.position.x, 0, z, 0);
+    const back = near ? 1.15 + i * 0.25 : S.state === 'menu' || S.state === 'icon' ? 3.2 + i * 0.6 : 1.9 + i * 0.5 + (1 - S.chaseC) * 9;
+    const d = S.dist - back, seg = d < S.seg.start ? segAt(d) : S.seg;
+    const tx = (seg === S.seg ? S.x : 0) + side * (near ? 0.75 : 0.85);
+    m.x += (tx - m.x) * damp(near ? 6 : 4, dt);
+    placeMan(m, seg, d, m.x, 0, 0);
     pose(m, near && S.caughtT > 0.6 ? 'grab' : 'run', dt, S.state === 'menu' ? 6.5 : rate * 0.95);
-    m.root.visible = m.shadow.visible = z < 11;
+    m.root.visible = m.shadow.visible = back < 11;
   });
-  // camera
+  // camera (in the view, where the road runs toward -z)
   if (S.state === 'icon') {
     wantPos.set(1.5, 2.1, -3.1); wantLook.set(0.1, 1.45, 1.0);
   } else if (S.state === 'menu') {
@@ -867,15 +1008,16 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - last) / 1000;
   last = now;
-  if (dt > 0.5 && S.state === 'play' && !S.paused) { pause(); dt = 0; }   // the tab or frame was away
+  if (dt > 1.2 && S.state === 'play' && !S.paused) { pause(); dt = 0; }   // the tab or frame was away
   dt = Math.min(dt, 0.1);
   if (!S.paused) {
     acc += dt;
     let n = 0;
     while (acc >= STEP && n < 14) { step(STEP); acc -= STEP; n++; }
     if (n >= 14) acc = 0;
+    spawnProps();
     if (S.state === 'play') { while (S.genD < S.dist + 190) genRow(); }
-    spawnProps(); recycle();
+    recycle();
     const z = zoneOf(S.dist);
     if (z !== S.zone) { S.zone = z; if (S.state === 'play') toast(THEMES[z].name, 2); }
     applyTheme(dt);
@@ -897,7 +1039,7 @@ requestAnimationFrame(frame);
 const FB = { key: 'AIzaSyCPNEfi4e5nUel_k9FMiUMkdGZL1-I5Rc4', db: 'https://glimmerisle-93c86-default-rtdb.europe-west1.firebasedatabase.app' };
 const net = (u, o) => (window.SHAL_FETCH || fetch)(u, o);
 const FBK = 'soldierrun.fb';
-const TOPIC = 'srun1';   // scores {s, c: coins, m: metres, n: name, su: Shalishoot id}
+const TOPIC = 'srun1';   // scores {s, c: coins, m: metres, t: corners, n: name, su: Shalishoot id}
 const LOCAL = /^(localhost|127\.)/.test(location.hostname);   // test copies never post scores
 let FBS = {}; try { FBS = JSON.parse(localStorage.getItem(FBK)) || {}; } catch (e) { FBS = {}; }
 let fbId = '', fbExp = 0, fbP = null;
@@ -989,4 +1131,9 @@ $('bTabAll').onclick = () => { BD.tab = 'all'; boardRender(); };
 $('bBack').onclick = () => { if (boardFrom === 'over') show('over'); else toMenu(); };
 
 // for tests
-window.SR = { S, act, start, OBS: () => OBS, COINS: () => COINS, step };
+function warp(d) {   // tests: jump to metre d on a fresh straight stretch
+  resetWorld();
+  SEGS[0].end = d + 200;
+  Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
+}
+window.SR = { S, act, start, warp, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };

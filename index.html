@@ -68,6 +68,7 @@ input[type=text] { width: 100%; background: rgba(0,0,0,.55); color: var(--fg); b
 .small { padding: 8px 12px; font-size: 15px; }
 #muteBtn { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 12px; width: 44px; height: 44px; padding: 0; background: rgba(0,0,0,.45); width: 44px; }
 body.iconmode .screen, body.iconmode #hud { display: none !important; }
+.ver { position: absolute; bottom: calc(4px + env(safe-area-inset-bottom)); left: 8px; width: auto !important; font-size: 11px; color: rgba(255,255,255,.45); }
 #err { position: fixed; inset: auto 10px 10px 10px; z-index: 9; background: #600; color: #fff; padding: 10px; border-radius: 8px; font-size: 14px; direction: ltr; }
 </style>
 </head>
@@ -87,6 +88,7 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
   <button id="muteBtn" aria-label="צליל">🔊</button>
   <div class="top"><h1>בורחים<br>מהמצ</h1><div class="tag">רצים, קופצים ומתחמקים - ושלא יתפסו אותך!</div></div>
   <div class="best" id="bestLine"></div>
+  <div class="ver" id="ver"></div>
   <input type="text" id="name" maxlength="12" placeholder="השם שלך (לטבלת השיאים)" autocomplete="off">
   <button class="big" id="playBtn">🏃 רוצו!</button>
   <button id="boardBtn">🏆 טבלת שיאים</button>
@@ -121,8 +123,17 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 <div id="err" hidden></div>
 <script>
 addEventListener('error', (e) => { const el = document.getElementById('err'); el.hidden = false; el.textContent = 'Error: ' + (e.message || e); });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const hadSw = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // a new version took over: reload at once if not in the middle of a run (else the next menu visit picks it up)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadSw) return;
+    const st = window.SR && window.SR.S.state;
+    if (st !== 'play' && st !== 'caught') location.reload(); else window.SR_RELOAD = true;
+  });
+}
 </script>
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js?v=3"></script>
 </body>
 </html>

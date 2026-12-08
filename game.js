@@ -21,6 +21,7 @@ const LW = 2.3, LX = [-LW, 0, LW];          // lane centres (x)
 const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const STEP = 1 / 120;
+const GAME_V = 3;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 17 * (1 - Math.exp(-t / 120));   // 13 m/s, 20 after a minute, 24 after two, max 30
 
@@ -742,7 +743,7 @@ function start() {
 function pause() { if (S.state !== 'play' || S.paused) return; S.paused = true; show('pause'); }
 window.SR_PAUSE = pause;   // Shalishoot calls it when the player leaves the game's frame
 function resume() { S.paused = false; show(''); last = performance.now(); }
-function toMenu() { S.state = 'menu'; S.paused = false; resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0 }); show('menu'); bestLine(); }
+function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0 }); show('menu'); bestLine(); }
 $('playBtn').onclick = start;
 $('againBtn').onclick = start;
 $('pauseBtn').onclick = (e) => { e.stopPropagation(); pause(); };
@@ -1033,6 +1034,7 @@ if (/[?&]icon(=|&|$)/.test(location.search)) {   // ?icon: a still picture for t
 }
 S.zone = zoneOf(0); applyTheme(-1);
 show('menu'); bestLine();
+$('ver').textContent = 'v' + GAME_V;
 requestAnimationFrame(frame);
 
 // ---------- score board (the same Firebase database as Shalishoot) ----------

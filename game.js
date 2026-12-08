@@ -20,9 +20,9 @@ const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const LW = 2.3, LX = [-LW, 0, LW];          // lane centres (x)
 const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
-const UP_RUN = 0.5, UP_AIR = 0.75;         // how far below a roof's edge I may be and still get onto it (running / in the air)
+const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 6;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 7;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -525,7 +525,17 @@ Object.assign(OB, {
 });
 const ACT = ['bags', 'wire', 'boom', 'net'];
 const FULL = ['pit', 'pit', 'barricade', 'canopy'];   // rows across the whole road
-const BIG = { truck: 1, caravan: 1 };   // block the lane: change lane, or take a ramp onto the roof
+OB.cont = { hw: 1.15, len: 6, y0: 0, y1: 2.9, surf: () => 2.9, build() {   // a shipping container: another roof to run along
+  const g = new THREE.Group();
+  const c = pick([0x3e5a7a, 0x7a3e2e, 0x5b6b3a, 0x8a7a40, 0x2f6b5e]);
+  box(g, 2.3, 2.75, 6, c, 0, 1.5, -3);
+  const dark = mat(new THREE.Color(c).multiplyScalar(0.78).getHex());
+  for (let i = 0; i < 9; i++) box(g, 2.36, 2.6, 0.08, dark, 0, 1.5, -0.35 - i * 0.66);
+  box(g, 2.32, 0.06, 6.02, dark, 0, 2.9, -3);
+  for (const s of [-1, 1]) box(g, 0.35, 0.12, 6, 0x333333, s * 0.9, 0.06, -3);
+  return g;
+} };
+const BIG = { truck: 1, caravan: 1, cont: 1 };   // block the lane: change lane, or take a ramp onto the roof
 
 const roadGeo = new THREE.PlaneGeometry(8.1, 10); roadGeo.rotateX(-Math.PI / 2); roadGeo.translate(0, 0, -5);
 const PROP = {
@@ -864,7 +874,12 @@ function genRow() {
   const d = S.genD, seg = segAt(d);
   if (d > seg.end - 30) {
     if (seg === SEGS[SEGS.length - 1]) return false;   // the road past a junction is not there yet
-    S.genD = S.lastEnd = seg.end + 20; return;
+    S.genD = seg.end + 0.01; return;
+  }
+  if (seg.i > 0) {   // a clear stretch after every corner: 1.6 s at the speed I will have there (at least 35 m)
+    const v = speedAt(S.t + Math.max(0, seg.start - S.dist) / Math.max(S.spd, 8));
+    const clearTo = seg.start + Math.max(35, v * 1.6);
+    if (d < clearTo) { S.genD = S.lastEnd = clearTo; return; }
   }
   const spd = speedAt(S.t + Math.max(0, d - S.dist) / Math.max(S.spd, 8));
   const gap = Math.max(17, spd * 1.3) + rnd() * 9;
@@ -880,7 +895,7 @@ function genRow() {
     return;
   }
   const lanes = [null, null, null];
-  const big = () => (rnd() < 0.65 ? 'truck' : 'caravan');
+  const big = () => { const r = rnd(); return r < 0.5 ? 'truck' : r < 0.75 ? 'caravan' : 'cont'; };
   const act = () => (d > 220 && rnd() < 0.2 ? 'bunker' : pick(ACT));
   const r = rnd(), anyT = () => (rnd() < 0.3 ? big() : act());
   if (r < 0.4 - lvl * 0.2) lanes[Math.floor(rnd() * 3)] = anyT();
@@ -894,21 +909,40 @@ function genRow() {
   const freeL = [0, 1, 2].filter((i) => !lanes[i]);
   if (d > 320 && freeL.length >= 2 && room > 8 && rnd() < 0.14 + lvl * 0.16) lanes[pick(freeL)] = 'mpcar';   // an MP car coming at me in an open lane
   let maxLen = 1;
-  const roofs = [];   // lanes whose roof I can get onto: [lane, obstacles]
+  const roofs = [], chains = [];   // lanes whose roof I can get onto: [lane, obstacles]; ramp convoys: [lane, end]
   lanes.forEach((t, i) => {
     if (!t) return;
     const o = spawnObs(t, i, d);
     let end = o.len;
     if (t === 'mpcar') { o.minD = S.lastEnd + 3; o.v = 9 + rnd() * 5 + lvl * 4; o.go = false; }   // drives back toward me, not past the row before
     if (t === 'bunker') roofs.push([i, [o]]);
-    if (BIG[t] && d > 120 && rnd() < 0.5 && d - 8 > S.lastEnd + 1) {   // a ramp up to it, sometimes a second roof right after
+    if (BIG[t] && d > 120 && rnd() < 0.5 && d - 8 > S.lastEnd + 1) {   // a ramp up to a convoy of 3-5 roofs to run along
       const ramp = spawnObs('ramp', i, d - 8, OB[t].surf(o, 0));
       const row = [ramp, o];
-      if (rnd() < 0.4 && room > end + 10) { const t2 = big(); row.push(spawnObs(t2, i, d + end + 0.6)); end += 0.6 + OB[t2].len; }
+      const n = 2 + Math.floor(rnd() * 3);
+      for (let k = 0; k < n; k++) {
+        const t2 = big(), gp = 0.5 + rnd() * 0.4;
+        if (end + gp + OB[t2].len > room - 2) break;
+        row.push(spawnObs(t2, i, d + end + gp)); end += gp + OB[t2].len;
+      }
       roofs.push([i, row]);
+      chains.push([i, d + end]);
     }
     maxLen = Math.max(maxLen, end);
   });
+  // now and then a row of roofs in the next lane too, to hop across to
+  for (const [i, chainEnd] of chains) {
+    const nb = pick([i - 1, i + 1].filter((l) => l >= 0 && l <= 2 && !chains.some((c) => c[0] === l) && lanes[l] !== 'mpcar'));
+    if (nb === undefined || lanes[3 - i - nb] || rnd() > 0.45) continue;   // only while the third lane stays open
+    let p = d + 10;
+    const row = [];
+    while (true) {
+      const t2 = big();
+      if (p + OB[t2].len > chainEnd - 2) break;
+      row.push(spawnObs(t2, nb, p)); p += OB[t2].len + 0.5 + rnd() * 0.5;
+    }
+    if (row.length) roofs.push([nb, row]);
+  }
   // a power-up in an open lane now and then, or coins
   const open = [0, 1, 2].filter((i) => !lanes[i]);
   let powLane = -1;
@@ -916,7 +950,7 @@ function genRow() {
     powLane = pick(open); spawnPow(powLane, d - 6);
     S.nextPow = d + 380 + rnd() * 320;
   }
-  if (roofs.length && rnd() < 0.75) { for (const o of pick(roofs)[1]) coinsOver(o); }   // coins along the roofs
+  if (roofs.length && rnd() < 0.8) { for (const o of (chains.length ? roofs.find((r) => r[0] === chains[0][0]) : pick(roofs))[1]) coinsOver(o); }   // coins along the roofs (the ramp's convoy first)
   else if (rnd() < 0.8) {
     const cands = [0, 1, 2].filter((i) => i !== powLane && !BIG[lanes[i]] && lanes[i] !== 'bunker' && lanes[i] !== 'mpcar');
     if (cands.length) {
@@ -1252,7 +1286,7 @@ addEventListener('keydown', (e) => {
 
 // ---------- the simulation (fixed steps) ----------
 const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1 };
-const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! רצים עליה עד הגג', bunker: '⬆ קופצים על הבונקר',
+const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', cont: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! רצים עליה עד הגג', bunker: '⬆ קופצים על הבונקר',
   pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡' };
 function stumble() {
   if (S.t < S.chaseUntil) return caught();

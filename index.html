@@ -63,6 +63,9 @@ input[type=text] { width: 100%; background: rgba(0,0,0,.55); color: var(--fg); b
 .pow i { display: block; height: 5px; border-radius: 3px; background: var(--gold); margin-top: 3px; }
 #toast { position: fixed; z-index: 4; top: 26%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); border: 2px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 900; font-size: 20px; white-space: pre; text-align: center; pointer-events: none; transition: opacity .25s; text-shadow: 0 2px 2px #000; }
 #toast.off { opacity: 0; }
+#count { position: fixed; z-index: 6; top: 42%; left: 50%; transform: translate(-50%, -50%); font-size: 130px; font-weight: 900; color: var(--gold); text-shadow: 0 4px 0 #000, 0 0 24px rgba(0,0,0,.7); pointer-events: none; }
+#count.pop { animation: cpop .45s ease-out; }
+@keyframes cpop { from { transform: translate(-50%, -50%) scale(1.8); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 #hint { position: fixed; z-index: 4; top: 38%; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
 /* end screen */
 .caught { font-size: 18px; font-weight: 800; color: var(--fg); }
@@ -96,6 +99,7 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 </div>
 <div id="pows"></div>
 <div id="toast" class="off"></div>
+<div id="count" hidden></div>
 <div id="hint" hidden></div>
 
 <section class="screen" id="menu">
@@ -157,6 +161,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script type="module" src="game.js?v=18"></script>
+<script type="module" src="game.js?v=19"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 18;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 19;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -1081,7 +1081,7 @@ const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THRE
 
 // ---------- game state ----------
 const S = {
-  state: 'menu', paused: false, t: 0, dist: 0, spd: 0, score: 0, coins: 0,
+  state: 'menu', paused: false, count: 0, t: 0, dist: 0, spd: 0, score: 0, coins: 0,
   lane: 1, prevLane: 1, x: 0, y: 0, vy: 0, air: false, drop: false, slide: 0, inv: 0,
   chaseUntil: -1, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0, chute: 0 },
   genD: 0, lastEnd: 0, nextPow: 0, propD: [0, 0], fenceD: 0, lampD: 0, roadD: 0, zone: 0, shake: 0,
@@ -1553,15 +1553,24 @@ function start() {
   const a = audio();
   if (a && a.state === 'suspended') a.resume();
   resetRun();
-  S.state = 'play'; S.paused = false;
+  S.state = 'play'; S.paused = false; S.count = 0; countShow(0);
   show('');
   whistle(0.1);
   toast('🏃 רוצו! המצ מאחוריכם\n' + THEMES[S.zone].name, 2.2);
 }
 function pause() { if (S.state !== 'play' || S.paused) return; S.paused = true; show('pause'); }
 window.SR_PAUSE = pause;   // Shalishoot calls it when the player leaves the game's frame
-function resume() { S.paused = false; show(''); last = performance.now(); }
-function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false, high: false, chuteOn: false }); show('menu'); bestLine(); }
+function resume() {   // 3, 2, 1 - then the run goes on (still paused while it counts)
+  if (S.count > 0) return;
+  show(''); last = performance.now(); S.count = 3; countShow(3);
+}
+function countShow(k) {
+  const el = $('count');
+  el.hidden = !k; if (!k) return;
+  el.textContent = k; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  SFX.lane();
+}
+function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.count = 0; countShow(0); S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false, high: false, chuteOn: false }); show('menu'); bestLine(); }
 // ---------- the shop ----------
 let shopI = 0;
 const coinHtml = (n) => '<span class="coin"></span> ' + n;
@@ -1946,6 +1955,12 @@ function frame(now) {
   last = now;
   if (dt > 1.2 && S.state === 'play' && !S.paused) { pause(); dt = 0; }   // the tab or frame was away
   dt = Math.min(dt, 0.1);
+  if (S.count > 0) {   // the 3-2-1 after a pause
+    const k0 = Math.ceil(S.count);
+    S.count -= dt;
+    if (S.count <= 0) { S.count = 0; S.paused = false; acc = 0; countShow(0); }
+    else if (Math.ceil(S.count) !== k0) countShow(Math.ceil(S.count));
+  }
   if (!S.paused) {
     acc += dt;
     let n = 0;

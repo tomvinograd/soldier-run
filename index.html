@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1d2214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="בורחים מהמצ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>בורחים מהמצ</title>
+<style>
+:root { color-scheme: dark; --bg: #1d2214; --panel: #2d3520; --line: #6b7a40; --fg: #f6f2dc; --dim: #cfc9a8; --hot: #e8552b; --gold: #ffcf3a; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+body { color: var(--fg); font-family: system-ui, "Segoe UI", Arial, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+button, input { font: inherit; }
+button { color: var(--fg); background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+button:active { transform: translateY(1px); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--gold); }
+.big { background: var(--hot); border-color: var(--gold); font-size: 24px; padding: 14px; box-shadow: 0 4px 0 #7a2410; }
+.screen { position: fixed; inset: 0; z-index: 5; overflow-y: auto; padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.screen > * { width: 100%; max-width: 380px; flex-shrink: 0; }
+.screen.dark { background: rgba(18, 22, 12, .88); justify-content: safe center; }
+#menu { justify-content: flex-end; background: linear-gradient(to bottom, rgba(18,22,12,.55) 0%, rgba(18,22,12,0) 30%, rgba(18,22,12,0) 45%, rgba(18,22,12,.9) 75%); }
+#menu .top { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
+h1 { font-size: 44px; font-weight: 900; color: var(--gold); text-shadow: 0 3px 0 #5a3a08, 0 0 18px rgba(0,0,0,.6); line-height: 1.05; }
+h2 { font-size: 30px; font-weight: 900; color: var(--gold); text-shadow: 0 3px 0 #5a3a08; }
+.tag { color: var(--fg); font-weight: 700; text-shadow: 0 2px 4px #000; margin-top: 4px; }
+p, .note { color: var(--dim); line-height: 1.45; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+input[type=text] { width: 100%; background: rgba(0,0,0,.55); color: var(--fg); border: 2px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; font-weight: 700; }
+.help { font-size: 14px; color: var(--dim); background: rgba(0,0,0,.45); border-radius: 10px; padding: 8px 10px; line-height: 1.6; }
+.help b { color: var(--fg); }
+.best { font-weight: 800; color: var(--gold); text-shadow: 0 2px 3px #000; }
+/* game HUD */
+#hud { position: fixed; z-index: 3; top: calc(8px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; direction: ltr; }
+#hud .box { background: rgba(0,0,0,.45); border-radius: 12px; padding: 4px 12px; font-weight: 900; text-shadow: 0 2px 2px #000; }
+#score { font-size: 30px; min-width: 70px; text-align: center; }
+#coins { font-size: 22px; display: flex; align-items: center; gap: 6px; }
+.coin { display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3a8, #ffc828 45%, #c78a00); box-shadow: 0 0 0 2px #8a5a00 inset; }
+#pauseBtn { pointer-events: auto; width: 46px; height: 46px; padding: 0; font-size: 20px; background: rgba(0,0,0,.45); border-color: rgba(255,255,255,.35); }
+#pows { position: fixed; z-index: 3; top: calc(64px + env(safe-area-inset-top)); left: 10px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; direction: ltr; }
+.pow { background: rgba(0,0,0,.5); border-radius: 10px; padding: 4px 8px; font-weight: 800; font-size: 14px; width: 120px; }
+.pow i { display: block; height: 5px; border-radius: 3px; background: var(--gold); margin-top: 3px; }
+#toast { position: fixed; z-index: 4; top: 26%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); border: 2px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 900; font-size: 20px; white-space: nowrap; pointer-events: none; transition: opacity .25s; text-shadow: 0 2px 2px #000; }
+#toast.off { opacity: 0; }
+#hint { position: fixed; z-index: 4; top: 38%; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
+/* end screen */
+.caught { font-size: 18px; font-weight: 800; color: var(--fg); }
+.bigscore { font-size: 54px; font-weight: 900; color: var(--gold); line-height: 1; text-shadow: 0 3px 0 #5a3a08; }
+.stats { display: flex; justify-content: center; gap: 16px; font-weight: 800; color: var(--dim); }
+.rec { color: #7dff8a; font-weight: 900; font-size: 20px; }
+/* board */
+.tabs { display: flex; gap: 6px; }
+.tabs button { flex: 1; padding: 8px; }
+.tabs button.on { background: var(--line); border-color: var(--gold); }
+#bList { list-style: none; text-align: right; max-height: calc(100dvh - 250px); overflow-y: auto; border: 2px solid var(--line); border-radius: 10px; background: rgba(0,0,0,.35); }
+#bList li { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,.08); align-items: center; }
+#bList li b { width: 30px; text-align: center; }
+#bList li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bList li em { font-style: normal; font-weight: 900; color: var(--gold); }
+#bList li.me { background: rgba(255, 207, 58, .15); }
+.small { padding: 8px 12px; font-size: 15px; }
+#muteBtn { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 12px; width: 44px; height: 44px; padding: 0; background: rgba(0,0,0,.45); width: 44px; }
+body.iconmode .screen, body.iconmode #hud { display: none !important; }
+#err { position: fixed; inset: auto 10px 10px 10px; z-index: 9; background: #600; color: #fff; padding: 10px; border-radius: 8px; font-size: 14px; direction: ltr; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <button id="pauseBtn" aria-label="הפסקה">⏸</button>
+  <div class="box" id="score">0</div>
+  <div class="box" id="coins"><span class="coin"></span><span id="coinN">0</span></div>
+</div>
+<div id="pows"></div>
+<div id="toast" class="off"></div>
+<div id="hint" hidden></div>
+
+<section class="screen" id="menu">
+  <button id="muteBtn" aria-label="צליל">🔊</button>
+  <div class="top"><h1>בורחים<br>מהמצ</h1><div class="tag">רצים, קופצים ומתחמקים - ושלא יתפסו אותך!</div></div>
+  <div class="best" id="bestLine"></div>
+  <input type="text" id="name" maxlength="12" placeholder="השם שלך (לטבלת השיאים)" autocomplete="off">
+  <button class="big" id="playBtn">🏃 רוצו!</button>
+  <button id="boardBtn">🏆 טבלת שיאים</button>
+  <div class="help"><b>⬅ ➡</b> החלקה הצידה = החלפת נתיב · <b>⬆</b> קפיצה · <b>⬇</b> התכופפות<br>נתקלתם פעם אחת? המצ מתקרב. פעמיים - נתפסתם!</div>
+</section>
+
+<section class="screen dark" id="pause" hidden>
+  <h2>⏸ הפסקה</h2>
+  <button class="big" id="resumeBtn">▶ ממשיכים לרוץ</button>
+  <button id="quitBtn">🏳️ יציאה לתפריט</button>
+</section>
+
+<section class="screen dark" id="over" hidden>
+  <h2 id="overTitle">נתפסת!</h2>
+  <div class="caught" id="overLine"></div>
+  <div class="bigscore" id="overScore">0</div>
+  <div class="stats"><span id="overCoins"></span><span id="overMeters"></span></div>
+  <div class="rec" id="overRec" hidden>🏆 שיא חדש!</div>
+  <div class="note" id="overBest"></div>
+  <button class="big" id="againBtn">🔁 עוד ריצה</button>
+  <div class="row"><button id="overBoardBtn">🏆 טבלה</button><button id="overMenuBtn">🏠 תפריט</button></div>
+</section>
+
+<section class="screen dark" id="ranks" hidden>
+  <h2>🏆 טבלת שיאים</h2>
+  <div class="tabs"><button id="bTabDay" class="on">היום</button><button id="bTabAll">כל הזמנים</button></div>
+  <ul id="bList"></ul>
+  <div class="note" id="bNote"></div>
+  <button id="bBack">חזרה</button>
+</section>
+
+<div id="err" hidden></div>
+<script>
+addEventListener('error', (e) => { const el = document.getElementById('err'); el.hidden = false; el.textContent = 'Error: ' + (e.message || e); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

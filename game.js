@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 22;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 23;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -1148,6 +1148,23 @@ function laneClear(L, a, b) {   // nothing in lane L (or across the road) betwee
   for (const o of OBS) { if (o.dead || FLAT[o.kind] || o.d > b || o.d + o.len < a) continue; if (o.hw > 3 || o.lane === L) return false; }
   return true;
 }
+// where a driving MP car (or train) will pass me: another lane must be free there
+const MEETS = [], BLOCKK = { truck: 1, caravan: 1, cont: 1, asb: 1 };
+function meetZone(d0, n, spd, v) {
+  const R = clamp(spd * 3, 80, 150), m = d0 - (R * v) / (spd + v);   // it starts driving when I am R away
+  const tl = n * OB.mpcar.len + (n - 1) * 1.2;
+  return [m - 12, m + (spd * tl) / (spd + v) + 12];
+}
+function laneOpen(l, a, b) {
+  for (const o of OBS) if (!o.dead && BLOCKK[o.kind] && o.lane === l && o.d < b && o.d + o.len > a) return false;
+  for (const z of MEETS) if (z.l === l && z.a < b && z.b > a) return false;
+  return true;
+}
+function mpOK(L, d0, n, spd, v) {
+  while (MEETS.length && MEETS[0].b < S.dist - 60) MEETS.shift();
+  const [a, b] = meetZone(d0, n, spd, v);
+  return [0, 1, 2].some((l) => l !== L && laneOpen(l, a, b));
+}
 function stretch(o, L) { o.len = L; o.g.scale.z = L / OB[o.kind].len; return o; }
 function coinArc(d0, len, lane, y) { for (const f of [0.25, 0.5, 0.75]) coinAt(d0 + len * f, lane, y + 0.7 * (1 - Math.abs(f - 0.5) * 2)); }
 // navy base: the road ends in the sea; ships across the whole road, jump from deck to deck (falling in = caught)
@@ -1287,16 +1304,25 @@ function genRow() {
   const roofs = [], chains = [];   // lanes whose roof I can get onto: [lane, obstacles]; ramp convoys: [lane, end]
   lanes.forEach((t, i) => {
     if (!t) return;
+    let mpV = 0, mpN = 0;
+    if (t === 'mpcar') {   // only if another lane is free where it will meet me (trucks, asbestos, other MP cars)
+      mpV = 9 + rnd() * 5 + lvl * 4;
+      mpN = rnd() < 0.45 + lvl * 0.3 ? 1 + Math.floor(rnd() * 2) : 0;
+      while (mpN >= 0 && !mpOK(i, d, mpN + 1, spd, mpV)) mpN--;
+      if (mpN < 0) { lanes[i] = null; return; }
+    }
     const o = spawnObs(t, i, d);
     let end = o.len;
     if (t === 'mpcar') {   // drives back toward me, not past the row before; sometimes 2-3 bumper to bumper, like a train
-      o.v = 9 + rnd() * 5 + lvl * 4; o.go = false; o.lead = null;
-      const n = rnd() < 0.45 + lvl * 0.3 ? 1 + Math.floor(rnd() * 2) : 0;
-      for (let k = 1; k <= n && end + 1.2 + OB.mpcar.len < room - 2; k++) {
+      o.v = mpV; o.go = false; o.lead = null;
+      let k = 1;
+      for (; k <= mpN && end + 1.2 + OB.mpcar.len < room - 2; k++) {
         const c = spawnObs('mpcar', i, d + end + 1.2);
-        Object.assign(c, { v: o.v, go: false, lead: o, y1: 9 });   // a jump clears one car, never two
+        Object.assign(c, { v: o.v, go: false, lead: o, y1: 2.3 });   // a jump (top 2.1 m) clears one car, never two; from the planes they pass below
         end += 1.2 + OB.mpcar.len;
       }
+      const [a, b] = meetZone(d, k, spd, mpV);
+      MEETS.push({ l: i, a, b });
     }
     if (t === 'bunker') roofs.push([i, [o]]);
     if (t === 'civ') {   // a traffic jam: up to 2 more cars bumper to bumper - change lane or run along the roofs
@@ -1540,6 +1566,7 @@ function bestLine() { const b = +LS.get('best', 0); $('bestLine').textContent = 
 const myName = () => (String(LS.get('name', '')).trim() || 'חייל').slice(0, 12);   // the name I gave Shalishoot
 
 function resetWorld(keepZones) {   // a fresh road from metre 0 (props too); a new area order (from the menu: its area first)
+  MEETS.length = 0;
   if (!keepZones) newZones(S.state === 'menu' ? ZORD[0] : undefined);
   clearTrack();
   for (const p of PROPS) give(p.kind, p.g);

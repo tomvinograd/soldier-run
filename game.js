@@ -18,11 +18,12 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
 
 const LW = 2.3, LX = [-LW, 0, LW];          // lane centres (x)
-const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
+const GRAV = 40, JUMP_V = 13, LAUNCH_V = 26.5;   // launch pad: up to 8.8 m
+const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 10;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 11;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -203,6 +204,28 @@ TX.shekem = textTex('שק"ם', 160, 40, '#1f5f2a', '#ffffff', '900 30px Arial');
 TX.pit = canvasTex(256, 112, (g, w, h) => {
   const r = g.createLinearGradient(0, 0, 0, h); r.addColorStop(0, '#3a2a18'); r.addColorStop(0.18, '#0b0806'); r.addColorStop(0.82, '#050403'); r.addColorStop(1, '#2a1e12');
   g.fillStyle = r; g.fillRect(0, 0, w, h);
+});
+TX.water = canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#2f6f9a'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 3;
+  for (let i = 0; i < 26; i++) { const x = rnd() * w, y = rnd() * h; g.beginPath(); g.arc(x, y, 10 + rnd() * 14, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+}, [3, 1]);
+TX.asb = canvasTex(256, 128, (g, w, h) => {   // corrugated asbestos-cement sheets, stained
+  g.fillStyle = '#b9b6ad'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 8) { g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(x, 0, 3, h); g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + 4, 0, 2, h); }
+  for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(${70 + rnd() * 40},${70 + rnd() * 30},50,${0.1 + rnd() * 0.15})`; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, 8 + rnd() * 26, 5 + rnd() * 14, 0, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, h / 2 - 1, w, 2);
+}, [3, 1]);
+TX.asbSign = textTex('⚠ אסבסט - אין כניסה', 512, 128, '#f4d03f', '#1b1b1b', '900 52px Arial', '#1b1b1b');
+TX.pad = canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#2a2a2a'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ffcc00';
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(20, 104 - i * 36); g.lineTo(64, 74 - i * 36); g.lineTo(108, 104 - i * 36); g.lineTo(108, 90 - i * 36); g.lineTo(64, 60 - i * 36); g.lineTo(20, 90 - i * 36); g.fill(); }
+});
+TX.iaf = canvasTex(128, 128, (g, w, h) => {   // the air force roundel: a blue star of David in a white circle
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+  g.strokeStyle = '#1f4fbf'; g.lineWidth = 9;
+  for (const a of [0, Math.PI]) { g.beginPath(); for (let k = 0; k < 4; k++) { const t = a + k * 2 * Math.PI / 3 - Math.PI / 2; g[k ? 'lineTo' : 'moveTo'](64 + 40 * Math.cos(t), 64 + 40 * Math.sin(t)); } g.stroke(); }
 });
 const SIGNS = ['שטח צבאי סגור', 'סע לאט - בסיס', 'ש.ג 200 מ׳', 'אסור לברוח!', 'חדר אוכל ←', 'עצור! בדיקה', 'שק"ם פתוח'];
 const signTex = SIGNS.map((s) => canvasTex(256, 112, (g, w, h) => {
@@ -476,6 +499,60 @@ const OB = {
 };
 const sirenR = new THREE.MeshBasicMaterial({ color: 0xff2222 }), sirenB = new THREE.MeshBasicMaterial({ color: 0x2a5cff });
 Object.assign(OB, {
+  // an old asbestos hut (Shalishoot): 10 m pieces in a row block one lane for a while; too tall to get onto
+  asb: { hw: 1.15, len: 10, y0: 0, y1: 4.3, build() {
+    const g = new THREE.Group();
+    const wall = new THREE.MeshLambertMaterial({ map: TX.asb });
+    box(g, 2.3, 3.9, 10, wall, 0, 1.95, -5);
+    const roof = add(g, prism(1.5, 10.2, 0.55), mat(0x8f8c84), 0, 4.25, -5);
+    roof.scale.x = 1.05;
+    for (const s of [-1, 1]) for (const z of [-2.5, -7.5]) box(g, 0.06, 0.9, 1.4, 0x2b3236, s * 1.16, 2.3, z);
+    box(g, 2.32, 0.25, 10, 0x7a776f, 0, 0.12, -5);
+    const sign = add(g, new THREE.PlaneGeometry(2.1, 0.55), new THREE.MeshBasicMaterial({ map: TX.asbSign }), 0, 2.4, 0.02);
+    g.userData.sign = sign;
+    return g;
+  } },
+  // the sea between ships (navy base): falling in = caught
+  sea: { hw: 4.2, len: 6, y0: -9, y1: -8, build() {
+    const g = new THREE.Group();
+    add(g, new THREE.PlaneGeometry(10.4, 6), new THREE.MeshLambertMaterial({ map: TX.water }), 0, 0.03, -3).rotation.x = -Math.PI / 2;
+    return g;
+  } },
+  // a ship across the whole road: a deck to run along (stretched to its length)
+  ship: { hw: 4.2, len: 24, y0: 0, y1: 1.6, surf: () => 1.6, build() {
+    const g = new THREE.Group();
+    box(g, 10.6, 2.4, 24, 0x7d8791, 0, 0.4, -12);
+    box(g, 10.7, 0.35, 24, 0x9e2b25, 0, -0.55, -12);
+    box(g, 10, 0.06, 23.6, 0x5b636b, 0, 1.62, -12);
+    for (const s of [-1, 1]) { box(g, 0.1, 0.1, 24, 0xd8d8d8, s * 5.1, 2.5, -12); for (let z = -0.5; z > -24; z -= 3) box(g, 0.08, 0.9, 0.08, 0xd8d8d8, s * 5.1, 2.05, z); }
+    box(g, 1.6, 3.6, 6, 0x9aa3ab, 4.4, 3.4, -13); box(g, 1.62, 0.7, 5, 0x2b3a4d, 4.4, 4.4, -13);
+    box(g, 0.25, 4, 0.25, 0x555b60, 4.4, 7, -13);
+    add(g, new THREE.CircleGeometry(1.3, 20), mat(0xf2f2f2), 0, 1.66, -4).rotation.x = -Math.PI / 2;
+    add(g, new THREE.CircleGeometry(1.05, 20), mat(0x5b636b), 0, 1.67, -4).rotation.x = -Math.PI / 2;
+    for (const x of [-0.45, 0.45]) box(g, 0.18, 0.02, 1.2, 0xf2f2f2, x, 1.69, -4);
+    box(g, 0.9, 0.02, 0.18, 0xf2f2f2, 0, 1.69, -4);
+    return g;
+  } },
+  // a launch pad in one lane (air force base): run over it and fly up to the planes
+  pad: { hw: 1.15, len: 3, y0: -9, y1: -8, build() {
+    const g = new THREE.Group();
+    add(g, new THREE.PlaneGeometry(2.2, 3), new THREE.MeshBasicMaterial({ map: TX.pad }), 0, 0.04, -1.5).rotation.x = -Math.PI / 2;
+    for (const s of [-1, 1]) box(g, 0.15, 0.25, 3, 0xffcc00, s * 1.12, 0.12, -1.5);
+    return g;
+  } },
+  // a cargo plane flying along the road (air force base): run along its back, jump to the next one; falling = back on the road
+  plane: { hw: 1.2, len: 20, y0: 7.2, y1: 7.5, surf: () => 7.5, build() {
+    const g = new THREE.Group();
+    const c = 0x8a9388;
+    box(g, 2.4, 2.4, 20, c, 0, 6.3, -10);
+    box(g, 2.0, 0.06, 19, 0x737b72, 0, 7.52, -10);
+    box(g, 2.0, 1.6, 2.2, c, 0, 6.0, -21.1); box(g, 1.7, 0.5, 0.06, 0x26313c, 0, 6.7, -22.2);
+    box(g, 16, 0.3, 3.4, c, 0, 6.95, -9);
+    for (const x of [-5.6, -3.2, 3.2, 5.6]) { add(g, new THREE.CylinderGeometry(0.42, 0.42, 2, 10), mat(0x6f776d), x, 6.5, -9.4).rotation.x = Math.PI / 2; box(g, 2.2, 0.12, 0.08, 0x222222, x, 6.5, -10.45); }
+    box(g, 7, 0.2, 1.8, c, 0, 7.0, -1.2);
+    for (const x of [-4.5, 4.5]) add(g, new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map: TX.iaf, transparent: true }), x, 7.12, -9).rotation.x = -Math.PI / 2;
+    return g;
+  } },
   // a parked car (Kirya traffic): change lane, or jump onto its roof
   civ: { hw: 0.95, len: 4.3, y0: 0, y1: 1.7, surf: () => 1.65, build: () => PROP.car() },
   // a hole in one lane (Shalishoot): jump it or change lane
@@ -759,6 +836,73 @@ const PROP = {
     for (const z of [-0.8, -3.4]) for (const s of [-1, 1]) add(g, wg, mat(0x1b1b1b), s * 0.86, 0.34, z).rotation.z = Math.PI / 2;
     return g;
   },
+  // navy base: warships out at sea, buoys, a lighthouse, harbour cranes
+  warship() {
+    const g = new THREE.Group();
+    box(g, 6, 3.2, 40, 0x7d8791, 0, 1.0, -20);
+    box(g, 6.1, 0.4, 40, 0x9e2b25, 0, -0.4, -20);
+    const bow = add(g, new THREE.CylinderGeometry(3, 3, 3.2, 3, 1), mat(0x7d8791), 0, 1.0, -40.8); bow.rotation.y = Math.PI / 6; bow.scale.z = 1.6;
+    box(g, 4.2, 4.5, 9, 0x9aa3ab, 0, 4.8, -16);
+    box(g, 3.6, 0.9, 7, 0x2b3a4d, 0, 6.2, -16.2);
+    box(g, 0.35, 7, 0.35, 0x555b60, 0, 10, -17);
+    box(g, 3, 0.2, 0.2, 0x555b60, 0, 12, -17);
+    box(g, 1.6, 1, 2.6, 0x6d757c, 0, 3.1, -32); box(g, 0.3, 0.3, 3, 0x444a50, 0, 3.3, -34);
+    return g;
+  },
+  buoy() {
+    const g = new THREE.Group();
+    add(g, new THREE.CylinderGeometry(0.55, 0.7, 1.2, 10), mat(0xd23a2a), 0, 0.4, 0);
+    add(g, new THREE.CylinderGeometry(0.56, 0.56, 0.3, 10), mat(0xf2f2f2), 0, 0.75, 0);
+    add(g, new THREE.SphereGeometry(0.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe066 }), 0, 1.25, 0);
+    return g;
+  },
+  lighthouse() {
+    const g = new THREE.Group();
+    add(g, new THREE.CylinderGeometry(3.5, 4.2, 1.6, 9), mat(0x6f6a60), 0, 0.6, 0);
+    for (let i = 0; i < 5; i++) add(g, new THREE.CylinderGeometry(1.3 - i * 0.1, 1.4 - i * 0.1, 2, 12), mat(i % 2 ? 0xd23a2a : 0xf4f4f4), 0, 2.4 + i * 2, 0);
+    add(g, new THREE.CylinderGeometry(1.1, 1.1, 1.2, 10), new THREE.MeshBasicMaterial({ color: 0xffe9a0 }), 0, 12, 0);
+    add(g, new THREE.ConeGeometry(1.4, 1.2, 10), mat(0x2b2b2b), 0, 13.2, 0);
+    return g;
+  },
+  crane() {
+    const g = new THREE.Group();
+    box(g, 7, 1.2, 7, 0x8a8a80, 0, 0.3, -3.5);
+    for (const sx of [-1.6, 1.6]) for (const sz of [-1.9, -5.1]) box(g, 0.45, 9, 0.45, 0xd8a020, sx, 5.4, sz);
+    box(g, 3.8, 1.4, 3.8, 0xd8a020, 0, 10.4, -3.5);
+    box(g, 0.7, 0.7, 16, 0xd8a020, 0, 11.4, -1); box(g, 0.08, 6, 0.08, 0x333333, 0, 8.2, 5.8);
+    return g;
+  },
+  // air force base: hangars, parked jets, the control tower
+  hangar() {
+    const g = new THREE.Group();
+    box(g, 13, 4.5, 18, 0x7f8a74, 0, 2.25, -9);
+    const roof = add(g, new THREE.CylinderGeometry(6.6, 6.6, 18, 14, 1, false, 0, Math.PI), mat(0x8c9781), 0, 4.5, -9);
+    roof.rotation.z = Math.PI / 2; roof.rotation.y = Math.PI / 2; roof.scale.set(0.45, 1, 1);
+    box(g, 9, 4.2, 0.2, 0x3a444c, 0, 2.1, 0.05);
+    for (let i = -4; i <= 4; i += 1) box(g, 0.08, 4.2, 0.22, 0x55606a, i, 2.1, 0.08);
+    return g;
+  },
+  jet() {
+    const g = new THREE.Group();
+    const c = 0x8e969c;
+    box(g, 1.1, 1.1, 9, c, 0, 1.6, -4.5);
+    add(g, new THREE.ConeGeometry(0.55, 2.2, 8), mat(c), 0, 1.6, -10.1).rotation.x = -Math.PI / 2;
+    box(g, 0.8, 0.5, 2, 0x2b3a4d, 0, 2.25, -7.4);
+    box(g, 6.4, 0.12, 3, c, 0, 1.4, -4.2);
+    box(g, 3.2, 0.1, 1.4, c, 0, 1.5, -0.6);
+    box(g, 0.12, 2, 1.8, c, 0, 2.8, -0.8);
+    add(g, new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: TX.iaf, transparent: true }), 2.1, 1.47, -4.2).rotation.x = -Math.PI / 2;
+    for (const [x, z] of [[0, -7.5], [-1, -3.5], [1, -3.5]]) box(g, 0.2, 1.1, 0.2, 0x333333, x, 0.55, z);
+    return g;
+  },
+  ctower() {
+    const g = new THREE.Group();
+    box(g, 2.4, 11, 2.4, 0xe8e4d8, 0, 5.5, -1.2);
+    box(g, 4.2, 2.2, 4.2, 0x26415c, 0, 12.1, -1.2);
+    box(g, 4.6, 0.4, 4.6, 0xd8d4c8, 0, 13.4, -1.2);
+    box(g, 0.15, 2.4, 0.15, 0x555555, 0, 14.8, -1.2);
+    return g;
+  },
   // Shalishoot base: office caravans, lawns, picnic tables, the canteen (שק"ם)
   office() {
     const g = new THREE.Group();
@@ -786,7 +930,7 @@ const PROP = {
     return g;
   },
 };
-const SQUARE = { sign: 1, barracks: 1, container: 1, stoneBld: 1, office: 1, glassTower: 1, matcal: 1, parade: 1, bus: 1, car: 1, kiosk: 1 };   // stand square to the road
+const SQUARE = { warship: 1, crane: 1, hangar: 1, jet: 1, ctower: 1, sign: 1, barracks: 1, container: 1, stoneBld: 1, office: 1, glassTower: 1, matcal: 1, parade: 1, bus: 1, car: 1, kiosk: 1 };   // stand square to the road
 // what grows beside the road in each part of the run: [kind, weight, min x, max x]
 const THEMES = [
 
@@ -800,6 +944,10 @@ const THEMES = [
     props: [['palm', 4, 6.5, 14], ['rock', 4, 6.5, 16], ['sign', 1, 6.2, 6.6], ['tankV', 1, 9, 14], ['jeep', 1, 7, 10]] },
   { name: '📍 סיור לילה', sky: 0x0d1830, fog: 0x15233f, ground: 0x6a6550, hill: 0x2a3040, hs: 0x8ea6e0, hg: 0x2a2a30, hi: 1.0, sc: 0x9fb4ff, si: 0.9, fence: true, lamps: true,
     props: [['barracks', 3, 9, 13], ['tower', 2, 7.5, 9], ['container', 3, 8, 13], ['tent', 2, 8, 12], ['jeep', 1, 7, 10]] },
+  { name: '📍 בסיס חיל הים', gate: 'ברוכים הבאים לבסיס חיל הים', gbg: '#1d3550', sky: 0x8cc8f0, fog: 0xbcdcf0, ground: 0x2f6f9a, hill: 0x55788f, hs: 0xf2f8ff, hg: 0x3a6a8a, hi: 1.9, sc: 0xfff2e0, si: 2.4, fence: false,
+    props: [['warship', 3, 22, 40], ['buoy', 4, 7, 14], ['lighthouse', 1, 16, 24], ['crane', 2, 10, 15]] },
+  { name: '📍 בסיס חיל האוויר', gate: 'ברוכים הבאים לבסיס חיל האוויר', gbg: '#20344a', sky: 0x9cd0f5, fog: 0xd0e6f5, ground: 0x9aa673, hill: 0x8a9a6a, hs: 0xffffff, hg: 0x8a8a60, hi: 1.9, sc: 0xfff3dd, si: 2.4, fence: true,
+    props: [['hangar', 3, 13, 18], ['jet', 3, 8, 12], ['ctower', 1, 12, 16], ['flag', 1, 7, 9], ['sign', 1, 6.2, 6.6]] },
 ];
 for (const th of THEMES) if (th.gate) th.gateTex = textTex(th.gate, 640, 72, th.gbg, '#ffffff', '900 40px Arial', '#f2d24a');
 const ZONE_LEN = 900;
@@ -822,15 +970,17 @@ function zoneOf(d) {
 const ZK = [   // what makes each area different: rows across the road (how often x, which), lane obstacles, MP cars x, ramp chance
   { sub: 'מסלול מכשולים!', full: 2.2, fullK: ['barricade', 'canopy', 'barricade', 'canopy', 'pit'], bigP: 0.22, act: ['bags', 'wire', 'boom', 'net', 'wire', 'bags'], bunker: 0.35, mp: 0.8, ramp: 0.3 },   // Tzrifin
   { sub: 'פקקים - מלא מכוניות!', full: 0.4, fullK: FULL, civ: 0.55, civBig: 0.75, bigP: 0.55, mp: 2.4, ramp: 0.5 },   // the Kirya
-  { sub: 'זהירות, בורות!', full: 2.6, fullK: ['pit', 'pit', 'pit', 'barricade'], hole: 0.6, bigP: 0.22, mp: 0.8, ramp: 0.3 },   // Shalishoot
+  { sub: 'זהירות, בורות ואסבסט!', asb: 0.22, full: 2.6, fullK: ['pit', 'pit', 'pit', 'barricade'], hole: 0.6, bigP: 0.22, mp: 0.8, ramp: 0.3 },   // Shalishoot
   { sub: 'שיירות ורמפות', full: 0.7, fullK: FULL, bigP: 0.65, mp: 1, ramp: 0.85 },   // the desert road
   { sub: 'מחסומים וניידות בחושך', full: 1.1, fullK: ['canopy', 'canopy', 'pit', 'barricade'], act: ['boom', 'net', 'boom', 'net', 'bags'], bigP: 0.35, mp: 1.6, ramp: 0.5 },   // night
+  { sub: 'קופצים בין הספינות!', full: 0.6, fullK: FULL, mp: 0.6, ramp: 0.4, sea: 0.4 },   // the navy base: the road becomes sea
+  { sub: 'מקפצה למטוסים - מלא מטבעות!', full: 0.8, fullK: FULL, mp: 1, ramp: 0.5, sky: 0.3 },   // the air force base: a launch pad up to the planes
 ];
 // props keep away from corners (the other road passes there)
 const nearCorner = (seg, d, m) => d > seg.end - m || (seg.i > 0 && d < seg.start + m);
 
 // ---------- coins (one instanced mesh) ----------
-const MAXC = 220;
+const MAXC = 420;
 const coinGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.08, 18);
 coinGeo.rotateX(Math.PI / 2);
 const coinMesh = new THREE.InstancedMesh(coinGeo, new THREE.MeshLambertMaterial({ color: 0xffc83d, emissive: 0x6a4200 }), MAXC);
@@ -873,11 +1023,12 @@ function coinAt(d, lane, y) {
 }
 // roofs: the height I stand at on obstacle o at metre d, and the highest roof under me that I can get onto
 const surfOf = (o, d) => OB[o.kind].surf(o, clamp(d - o.d, 0, o.len));
+let PITK = 'pit';   // what I fell into
 function groundAt(seg, d, x, y, tol, noPit) {
   let g = 0, pit = false;
   for (const o of OBS) {
     if (o.dead || o.seg !== seg || d < o.d || d > o.d + o.len) continue;
-    if (o.kind === 'pit' || o.kind === 'hole') { if (!noPit && d > o.d + 0.3 && d < o.d + o.len - 0.3 && y < 0.3 && (o.kind === 'pit' || Math.abs(x - o.x) < o.hw - 0.25)) pit = true; continue; }
+    if (o.kind === 'pit' || o.kind === 'hole' || o.kind === 'sea') { if (!noPit && d > o.d + 0.3 && d < o.d + o.len - 0.3 && y < 0.3 && (o.kind !== 'hole' || Math.abs(x - o.x) < o.hw - 0.25)) { pit = true; PITK = o.kind; } continue; }
     if (!OB[o.kind].surf || Math.abs(x - o.x) > o.hw) continue;
     const s = surfOf(o, d);
     if (s > g && y >= s - tol) g = s;
@@ -902,6 +1053,57 @@ function spawnPow(lane, d) {
 }
 
 // one row of obstacles, then a gap that grows with the speed; nothing from 30 m before a corner to 20 m after it
+function stretch(o, L) { o.len = L; o.g.scale.z = L / OB[o.kind].len; return o; }
+function coinArc(d0, len, lane, y) { for (const f of [0.25, 0.5, 0.75]) coinAt(d0 + len * f, lane, y + 0.7 * (1 - Math.abs(f - 0.5) * 2)); }
+// navy base: the road ends in the sea; ships across the whole road, jump from deck to deck (falling in = caught)
+function seaCrossing(d, spd, room, gap) {
+  const deck = OB.ship.surf(), maxEnd = d + room - 2, plan = [];
+  const gapW = () => clamp(spd * (0.3 + rnd() * 0.07), 4.5, 14);   // too wide to run across, short enough to jump
+  let p = d;
+  const n = 3 + Math.floor(rnd() * 3);
+  for (let k = 0; k < n; k++) {
+    const g0 = gapW(), L = Math.max(20, spd * 0.85) + rnd() * 8;
+    if (p + g0 + L + 16 > maxEnd) break;
+    plan.push([p, g0, L]); p += g0 + L;
+  }
+  if (plan.length < 2) return false;
+  for (const [p0, g0, L] of plan) {
+    stretch(spawnObs('sea', 1, p0), g0);
+    stretch(spawnObs('ship', 1, p0 + g0), L);
+    const cl = Math.floor(rnd() * 3);
+    coinArc(p0, g0, cl, deck + 1.0);
+    coinLine(cl, p0 + g0 + 1, p0 + g0 + L - 1, deck + 0.9);
+  }
+  const gl = gapW();
+  stretch(spawnObs('sea', 1, p), gl);
+  S.lastEnd = p + gl; S.genD = S.lastEnd + gap;
+  return true;
+}
+// air force base: a launch pad in one lane throws me up onto a line of flying planes full of coins (falling = back on the road)
+function skyRoute(d, spd, room, gap) {
+  const top = OB.plane.surf(), maxEnd = d + room - 2, plan = [];
+  let lane = Math.floor(rnd() * 3), p = d + 3 + spd * 0.42;   // the first plane starts while I am still going up
+  const n = 4 + Math.floor(rnd() * 3);
+  for (let k = 0; k < n; k++) {
+    const L = Math.max(20, spd * 0.8) + rnd() * 6;
+    if (p + L > maxEnd) break;
+    plan.push([lane, p, L]);
+    p += L + clamp(spd * (0.3 + rnd() * 0.06), 5, 13);
+    if (rnd() < 0.35) lane = lane === 1 ? pick([0, 2]) : 1;   // the next plane one lane over
+  }
+  if (plan.length < 3) return false;
+  spawnObs('pad', plan[0][0], d);
+  coinLine(plan[0][0], d - 24, d - 1);
+  plan.forEach(([l, p0, L], k) => {
+    stretch(spawnObs('plane', l, p0), L);
+    for (let dd = 0.8; dd < L - 0.5; dd += 1.2) coinAt(p0 + dd, l, top + 0.9);
+    const nx = plan[k + 1];
+    if (nx && nx[0] === l) coinArc(p0 + L, nx[1] - p0 - L, l, top + 1.0);
+  });
+  const last = plan[plan.length - 1];
+  S.lastEnd = last[1] + last[2]; S.genD = S.lastEnd + gap;
+  return true;
+}
 function genRow() {
   const d = S.genD, seg = segAt(d);
   if (d > seg.end - 30) {
@@ -919,7 +1121,16 @@ function genRow() {
   const room = seg.end - 30 - d;   // metres left before the corner zone
   if (d < 70) { coinLine(1, d, Math.min(d + gap - 3, d + room)); S.lastEnd = d; S.genD = d + gap; return; }
   const lvl = lvl0, Z = ZK[zoneOf(d)];
-  if (d > 260 && room > 6 && rnd() < Math.min(0.45, (0.1 + lvl * 0.14) * Z.full)) {   // a row across the whole road: jump the pit or the sandbags, slide under the net
+  if (Z.sea && d > 200 && room > 80 && rnd() < Z.sea && seaCrossing(d, spd, room, gap)) return;
+  if (Z.sky && d > 200 && room > 110 && rnd() < Z.sky && skyRoute(d, spd, room, gap)) return;
+  if (S.asb && (d >= S.asb.to || S.asb.seg !== seg)) S.asb = null;
+  if (Z.asb && !S.asb && d > 250 && room > 50 && rnd() < Z.asb) {   // an asbestos hut: one lane blocked for 40-90 m
+    const n = Math.min(4 + Math.floor(rnd() * 6), Math.floor((room - 4) / OB.asb.len)), L = Math.floor(rnd() * 3);
+    for (let k = 0; k < n; k++) { const a = spawnObs('asb', L, d + k * OB.asb.len); a.g.userData.sign.visible = k === 0; }
+    S.asb = { lane: L, to: d + n * OB.asb.len, seg };
+  }
+  const asbL = S.asb ? S.asb.lane : -1;
+  if (asbL < 0 && d > 260 && room > 6 && rnd() < Math.min(0.45, (0.1 + lvl * 0.14) * Z.full)) {   // a row across the whole road: jump the pit or the sandbags, slide under the net
     const kind = pick(Z.fullK), cl = Math.floor(rnd() * 3);
     spawnObs(kind, 1, d);
     if (kind === 'canopy') coinLine(cl, d - 4, d + 3, 0.45);
@@ -956,6 +1167,12 @@ function genRow() {
     const l1 = pick(freeL); lanes[l1] = 'mpcar';
     if (freeL.length === 3 && lvl > 0.3 && rnd() < 0.2 + lvl * 0.2) lanes[pick(freeL.filter((l) => l !== l1))] = 'mpcar';
   }
+  if (asbL >= 0) {   // the asbestos lane stays empty, and one of the other two can be got through
+    lanes[asbL] = null;
+    const pass = (t) => !t || ACT.includes(t) || t === 'hole' || t === 'bunker' || t === 'civ';
+    const others = [0, 1, 2].filter((i) => i !== asbL);
+    if (!others.some((i) => pass(lanes[i]))) lanes[pick(others)] = null;
+  }
   let maxLen = 1;
   const roofs = [], chains = [];   // lanes whose roof I can get onto: [lane, obstacles]; ramp convoys: [lane, end]
   lanes.forEach((t, i) => {
@@ -980,14 +1197,20 @@ function genRow() {
     if (BIG[t] && d > 120 && rnd() < Z.ramp && d - 8 > S.lastEnd + 1) {   // a ramp up to a convoy of 3-5 roofs to run along
       const ramp = spawnObs('ramp', i, d - 8, OB[t].surf(o, 0));
       const row = [ramp, o];
-      const n = 3 + Math.floor(rnd() * 3), jg = clamp(spd * 0.33, 6, 13);   // a jump gap: too wide to run across at this speed
-      for (let k = 0; k < n; k++) {
-        const t2 = rnd() < 0.7 ? pick(['truck', 'truck', 'cont']) : big();
-        const hop = rnd() < 0.7 || OB[t2].surf(null, 0) > surfOf(row[row.length - 1], d + end - 0.1) + 0.45;   // too high a step to run up: a jump gap
-        const gp = hop ? jg * (0.9 + rnd() * 0.2) : 0.5 + rnd() * 0.4;
-        if (end + gp + OB[t2].len > room - 2) break;
-        if (hop) { const y = surfOf(row[row.length - 1], d + end - 0.1) + 1.7; for (const f of [0.25, 0.5, 0.75]) coinAt(d + end + gp * f, i, y + 0.6 * (1 - Math.abs(f - 0.5) * 2)); }
-        row.push(spawnObs(t2, i, d + end + gp)); end += gp + OB[t2].len;
+      // groups of 2-3 connected roofs (time to see the next jump), a jump gap between groups
+      const jg = clamp(spd * 0.33, 6, 13), groups = 2 + Math.floor(rnd() * 2);
+      const conn = (prev) => (surfOf(prev, prev.d + prev.len - 0.1) >= 2.85 ? pick(['truck', 'truck', 'cont']) : pick(['cont', 'caravan']));   // a step I can run up
+      let prev = o;
+      grp: for (let gi = 0; gi < groups; gi++) {
+        const size = gi === 0 ? 1 + Math.floor(rnd() * 2) : 2 + Math.floor(rnd() * 2);
+        for (let k = 0; k < size; k++) {
+          const hop = gi > 0 && k === 0;
+          const t2 = hop ? pick(['truck', 'truck', 'cont']) : conn(prev);
+          const gp = hop ? jg * (0.9 + rnd() * 0.2) : 0.5 + rnd() * 0.4;
+          if (end + gp + OB[t2].len + (hop ? 10 : 0) > room - 2) break grp;   // a jump only when two roofs fit after it
+          if (hop) { const y = surfOf(prev, d + end - 0.1) + 1.7; for (const f of [0.25, 0.5, 0.75]) coinAt(d + end + gp * f, i, y + 0.6 * (1 - Math.abs(f - 0.5) * 2)); }
+          prev = spawnObs(t2, i, d + end + gp); row.push(prev); end += gp + OB[t2].len;
+        }
       }
       roofs.push([i, row]);
       chains.push([i, d + end]);
@@ -996,8 +1219,8 @@ function genRow() {
   });
   // now and then a row of roofs in the next lane too, to hop across to
   for (const [i, chainEnd] of chains) {
-    const nb = pick([i - 1, i + 1].filter((l) => l >= 0 && l <= 2 && !chains.some((c) => c[0] === l) && lanes[l] !== 'mpcar'));
-    if (nb === undefined || lanes[3 - i - nb] || rnd() > 0.45) continue;   // only while the third lane stays open
+    const nb = pick([i - 1, i + 1].filter((l) => l >= 0 && l <= 2 && l !== asbL && !chains.some((c) => c[0] === l) && lanes[l] !== 'mpcar'));
+    if (nb === undefined || lanes[3 - i - nb] || 3 - i - nb === asbL || rnd() > 0.45) continue;   // only while the third lane stays open
     let p = d + 10;
     const row = [];
     while (true) {
@@ -1008,7 +1231,7 @@ function genRow() {
     if (row.length) roofs.push([nb, row]);
   }
   // a power-up in an open lane now and then, or coins
-  const open = [0, 1, 2].filter((i) => !lanes[i]);
+  const open = [0, 1, 2].filter((i) => !lanes[i] && i !== asbL);
   let powLane = -1;
   if (d > S.nextPow && open.length && d - 6 > S.lastEnd + 2) {
     powLane = pick(open); spawnPow(powLane, d - 6);
@@ -1016,7 +1239,7 @@ function genRow() {
   }
   if (roofs.length && rnd() < 0.8) { for (const o of (chains.length ? roofs.find((r) => r[0] === chains[0][0]) : pick(roofs))[1]) coinsOver(o); }   // coins along the roofs (the ramp's convoy first)
   else if (rnd() < 0.8) {
-    const cands = [0, 1, 2].filter((i) => i !== powLane && !BIG[lanes[i]] && lanes[i] !== 'bunker' && lanes[i] !== 'mpcar' && lanes[i] !== 'civ');
+    const cands = [0, 1, 2].filter((i) => i !== powLane && i !== asbL && !BIG[lanes[i]] && lanes[i] !== 'bunker' && lanes[i] !== 'mpcar' && lanes[i] !== 'civ');
     if (cands.length) {
       const cl = pick(cands), t = lanes[cl];
       if (!t) coinLine(cl, Math.max(S.lastEnd + 2, d - gap * 0.7), d + maxLen - 1);
@@ -1086,7 +1309,7 @@ function spawnProps() {
       place(g, seg, d, x, rot);
       if (kind === 'glassTower') g.scale.y = 0.7 + rnd() * 1.1;
       PROPS.push({ kind, g, d });
-      const len = { barracks: 10, container: 7, tankV: 7, tent: 5, tank: 4, tower: 4, jeep: 5, stoneBld: 9, parade: 15, glassTower: 10, matcal: 11, bus: 12, car: 5, office: 8, kiosk: 4 }[kind] || 3;
+      const len = { barracks: 10, container: 7, tankV: 7, tent: 5, tank: 4, tower: 4, jeep: 5, stoneBld: 9, parade: 15, glassTower: 10, matcal: 11, bus: 12, car: 5, office: 8, kiosk: 4, warship: 34, crane: 8, lighthouse: 6, hangar: 18, jet: 10, ctower: 5 }[kind] || 3;
       S.propD[side] = d + len + 2 + rnd() * 7;
     }
   }
@@ -1208,7 +1431,7 @@ function resetWorld(keepZones) {   // a fresh road from metre 0 (props too); a n
   for (const p of PROPS) give(p.kind, p.g);
   PROPS = []; SEGS = [];
   addSeg();
-  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, roadD: -40, gateD: ZONE_LEN, zone: zoneOf(0), seg: SEGS[0], turnOK: false, turns: 0, viewH: 0, lean: 0, heroTurn: 0 });
+  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, roadD: -40, gateD: ZONE_LEN, asb: null, zone: zoneOf(0), seg: SEGS[0], turnOK: false, turns: 0, viewH: 0, lean: 0, heroTurn: 0 });
   S.aoff.set(0, 0, 0);
   applyTheme(-1);
 }
@@ -1277,6 +1500,7 @@ const CAUGHT_LINES = ['המצ תפס אותך - 7 ימי מחבוש 😬', 'נת
 const END_LINES = {
   wall: ['רצת ישר לתוך הקיר 🧱 - המצ רק היה צריך לאסוף אותך', 'שכחת לפנות! הקיר ניצח', 'בפנייה מחליקים הצידה - הקיר לא זז'],
   pit: ['נפלת לבור 🕳️ - המצ רק הושיט יד', 'קופצים מעל בורות, לא לתוכם!', 'הבור ניצח. המצ צוחק מלמעלה'],
+  sea: ['נפלת למים 🌊 - חיל הים העביר אותך למצ', 'שכחת לקפוץ - הספינה הפליגה בלי אותך', 'גלים 1, אתה 0'],
   car: ['נכנסת ישר בניידת של המצ 🚓', 'המצ לא היה צריך לרדוף - באת אליו', 'ניידת ממול? עוברים נתיב!'],
 };
 let hitKind = '';
@@ -1285,7 +1509,7 @@ function caught(kind) {
   hitKind = kind || '';
   S.state = 'caught'; S.caughtT = 0; S.shake = 0.5;
   if (kind === 'wall') S.spd = 0;
-  if (kind === 'pit') { S.pitFall = true; S.spd = Math.min(S.spd, 5); }
+  if (kind === 'pit' || kind === 'sea') { S.pitFall = true; S.spd = Math.min(S.spd, 5); }
   SFX.crash(); whistle(0.35);
   $('hint').hidden = true;
 }
@@ -1348,9 +1572,9 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------- the simulation (fixed steps) ----------
-const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1, civ: 1, hole: 1 };
+const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1, civ: 1, hole: 1, asb: 1, sea: 1, pad: 1 };
 const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', cont: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! עולים וקופצים ממשאית למשאית', bunker: '⬆ קופצים על הבונקר',
-  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡' };
+  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡', asb: '🧱 אסבסט! גבוה מדי - עוברים נתיב', sea: '🌊 מים! קופצים לספינה', ship: '⬆ קופצים מספינה לספינה', pad: '🚀 מקפצה! עפים למטוסים' };
 function stumble() {
   if (S.t < S.chaseUntil) return caught();
   S.chaseUntil = S.t + 7; S.shake = 0.35; S.inv = 0.4;
@@ -1420,12 +1644,17 @@ function step(dt) {
     if (S.vy <= 0 && S.y <= G) { S.y = G; S.air = false; S.vy = 0; SFX.land(); if (S.drop) { S.drop = false; S.slide = SLIDE_T; SFX.slide(); } }
   } else S.y = G;
   S.gnd = G;
+  if (S.state === 'play' && !S.air && S.y < 0.3) for (const o of OBS) {   // a launch pad: up to the planes
+    if (o.kind !== 'pad' || o.dead || o.seg !== S.seg || o.lane !== S.lane || S.dist < o.d || S.dist > o.d + o.len) continue;
+    S.air = true; S.vy = LAUNCH_V; S.drop = false; S.slide = 0; SFX.jump(); SFX.power(); toast('🚀 טסים!', 1.2);
+    break;
+  }
   if (S.slide > 0) S.slide -= dt;
   if (S.inv > 0) S.inv -= dt;
   if (S.state !== 'play') return;
   if (S.y < -0.6) {   // fell into a pit
     if (S.pw.shield > 0 || window.SR_GOD) { if (S.pw.shield > 0) { S.pw.shield = 0; toast('🩹 הגימלים הצילו אותך!'); } S.y = 0.4; S.vy = JUMP_V; S.air = true; }
-    else return caught('pit');
+    else return caught(PITK === 'sea' ? 'sea' : 'pit');
   }
   for (const k in S.pw) if (S.pw[k] > 0) S.pw[k] -= dt;
   for (const o of OBS) if (o.kind === 'mpcar' && !o.dead) {   // MP cars drive at me once I am near
@@ -1442,10 +1671,10 @@ function step(dt) {
       S.hinted[o.kind] = 1; if (isNew) LS.set('seen.' + o.kind, 1);
       hint(HINTS[o.kind]);
     }
-    if (o.d > S.dist + 3 || o.d + o.len < S.dist - 3 || o.kind === 'pit' || o.kind === 'hole') { o.pd = o.px = false; continue; }
+    if (o.d > S.dist + 3 || o.d + o.len < S.dist - 3 || o.kind === 'pit' || o.kind === 'hole' || o.kind === 'sea' || o.kind === 'pad' || o.kind === 'plane') { o.pd = o.px = false; continue; }
     const dOv = S.dist + PD > o.d && S.dist - PD < o.d + o.len;
     const xOv = Math.abs(S.x - o.x) < o.hw + PW;
-    const yOv = OB[o.kind].surf ? S.y < surfOf(o, S.dist) - (S.air ? UP_AIR : UP_RUN) : S.y < o.y1 && S.y + h > o.y0;
+    const yOv = OB[o.kind].surf ? S.y < surfOf(o, S.dist) - (S.air ? UP_AIR : UP_RUN) && S.y + h > o.y0 : S.y < o.y1 && S.y + h > o.y0;
     if (dOv && xOv && yOv && S.inv <= 0) { hit(o, o.pd && !o.px); if (S.state !== 'play') return; }
     o.pd = dOv; o.px = xOv;
   }
@@ -1698,4 +1927,4 @@ function warp(d) {   // tests: jump to metre d on a fresh straight stretch
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, gateD: (Math.floor(d / ZONE_LEN) + 1) * ZONE_LEN, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { S, act, start, warp, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };
+window.SR = { S, act, start, warp, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };

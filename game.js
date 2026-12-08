@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 13;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 14;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -1631,21 +1631,25 @@ function act(dir) {
     const nl = clamp(S.lane + (dir === 'R' ? 1 : -1), 0, 2);
     if (nl !== S.lane) { S.prevLane = S.lane; S.lane = nl; SFX.lane(); }
   } else if (dir === 'U') {
-    if (!S.air) { S.air = true; S.vy = JUMP_V; S.slide = 0; SFX.jump(); }
+    if (!S.air || S.coy > 0) { S.air = true; S.coy = 0; S.jbuf = 0; S.drop = false; S.vy = JUMP_V; S.slide = 0; SFX.jump(); }   // also just after running off a roof
+    else S.jbuf = 0.25;   // still in the air: jump the moment I land
   } else if (dir === 'D') {
     if (S.air) { S.drop = true; S.vy = Math.min(S.vy, -8); } else { S.slide = SLIDE_T; SFX.slide(); }
   }
 }
 let sw = null;
-canvas.addEventListener('pointerdown', (e) => { sw = { x: e.clientX, y: e.clientY, done: false }; });
+addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('button, input, a')) return; sw = { x: e.clientX, y: e.clientY, done: false }; });
 addEventListener('pointermove', (e) => {
   if (!sw || sw.done) return;
   const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
-  if (Math.hypot(dx, dy) < 26) return;
+  if (Math.hypot(dx, dy) < 18) return;
   sw.done = true;
   act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : dy < 0 ? 'U' : 'D');
 });
-addEventListener('pointerup', () => { sw = null; });
+addEventListener('pointerup', (e) => {
+  if (sw && !sw.done) { const dx = e.clientX - sw.x, dy = e.clientY - sw.y; if (Math.hypot(dx, dy) >= 10) act(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : dy < 0 ? 'U' : 'D'); }   // a quick flick
+  sw = null;
+});
 addEventListener('pointercancel', () => { sw = null; });
 addEventListener('keydown', (e) => {
   const k = { ArrowLeft: 'L', a: 'L', ArrowRight: 'R', d: 'R', ArrowUp: 'U', w: 'U', ' ': 'U', ArrowDown: 'D', s: 'D' }[e.key];
@@ -1720,7 +1724,8 @@ function step(dt) {
   // body
   S.x += (LX[S.lane] - S.x) * damp(16, dt);
   const G = S.pitFall ? -6 : groundAt(S.seg, S.dist, S.x, S.y, S.air ? UP_AIR : UP_RUN);   // the road (0), the roof I am on, or a pit
-  if (!S.air && S.y > G + 0.05) { S.air = true; S.vy = 0; }   // ran off the end of a roof
+  if (!S.air && S.y > G + 0.05) { S.air = true; S.vy = 0; S.coy = 0.16; }   // ran off the end of a roof: a jump still works for a moment
+  S.coy = Math.max(0, (S.coy || 0) - dt); S.jbuf = Math.max(0, (S.jbuf || 0) - dt);
   let fellSky = false;
   if (S.air) {
     if (S.y > 6) S.high = true;   // up with the planes
@@ -1734,6 +1739,7 @@ function step(dt) {
       if (S.high && G < 3 && !S.chuteOn) fellSky = true;   // hit the ground from the planes with no parachute
       S.y = G; S.air = false; S.vy = 0; S.high = false; S.chuteOn = false; SFX.land();
       if (S.drop) { S.drop = false; S.slide = SLIDE_T; SFX.slide(); }
+      if (S.jbuf > 0 && S.state === 'play' && !fellSky) { S.jbuf = 0; S.slide = 0; S.air = true; S.vy = JUMP_V; SFX.jump(); }   // the jump I asked for just before landing
     }
   } else S.y = G;
   S.gnd = G;

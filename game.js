@@ -22,7 +22,7 @@ const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 7;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 8;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -476,6 +476,16 @@ const OB = {
 };
 const sirenR = new THREE.MeshBasicMaterial({ color: 0xff2222 }), sirenB = new THREE.MeshBasicMaterial({ color: 0x2a5cff });
 Object.assign(OB, {
+  // a parked car (Kirya traffic): change lane, or jump onto its roof
+  civ: { hw: 0.95, len: 4.3, y0: 0, y1: 1.7, surf: () => 1.65, build: () => PROP.car() },
+  // a hole in one lane (Shalishoot): jump it or change lane
+  hole: { hw: 1.15, len: 2.6, y0: -9, y1: -8, build() {
+    const g = new THREE.Group();
+    add(g, new THREE.PlaneGeometry(2.2, 2.6), new THREE.MeshBasicMaterial({ map: TX.pit }), 0, 0.015, -1.3).rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 4; i++) for (const z of [0.05, -2.65]) box(g, 0.55, 0.08, 0.22, i % 2 ? 0x222222 : 0xe8c030, -0.83 + i * 0.55, 0.04, z);
+    for (const s of [-1, 1]) box(g, 0.2, 0.08, 2.6, 0x4d4e50, s * 1.15, 0.04, -1.3);
+    return g;
+  } },
   // a pit across the whole road: jump it (falling in = caught)
   pit: { hw: 4.2, len: 3.4, y0: -9, y1: -8, build() {
     const g = new THREE.Group();
@@ -794,6 +804,13 @@ const THEMES = [
 for (const th of THEMES) if (th.gate) th.gateTex = textTex(th.gate, 640, 72, th.gbg, '#ffffff', '900 40px Arial', '#f2d24a');
 const ZONE_LEN = 900;
 const zoneOf = (d) => Math.floor(Math.max(0, d) / ZONE_LEN) % THEMES.length;
+const ZK = [   // what makes each area different: rows across the road (how often x, which), lane obstacles, MP cars x, ramp chance
+  { sub: 'מסלול מכשולים!', full: 2.2, fullK: ['barricade', 'canopy', 'barricade', 'canopy', 'pit'], bigP: 0.22, act: ['bags', 'wire', 'boom', 'net', 'wire', 'bags'], bunker: 0.35, mp: 0.8, ramp: 0.3 },   // Tzrifin
+  { sub: 'פקקים - מלא מכוניות!', full: 0.4, fullK: FULL, civ: 0.55, civBig: 0.75, bigP: 0.55, mp: 2.4, ramp: 0.5 },   // the Kirya
+  { sub: 'זהירות, בורות!', full: 2.6, fullK: ['pit', 'pit', 'pit', 'barricade'], hole: 0.6, bigP: 0.22, mp: 0.8, ramp: 0.3 },   // Shalishoot
+  { sub: 'שיירות ורמפות', full: 0.7, fullK: FULL, bigP: 0.65, mp: 1, ramp: 0.85 },   // the desert road
+  { sub: 'מחסומים וניידות בחושך', full: 1.1, fullK: ['canopy', 'canopy', 'pit', 'barricade'], act: ['boom', 'net', 'boom', 'net', 'bags'], bigP: 0.35, mp: 1.6, ramp: 0.5 },   // night
+];
 // props keep away from corners (the other road passes there)
 const nearCorner = (seg, d, m) => d > seg.end - m || (seg.i > 0 && d < seg.start + m);
 
@@ -845,7 +862,7 @@ function groundAt(seg, d, x, y, tol, noPit) {
   let g = 0, pit = false;
   for (const o of OBS) {
     if (o.dead || o.seg !== seg || d < o.d || d > o.d + o.len) continue;
-    if (o.kind === 'pit') { if (!noPit && d > o.d + 0.3 && d < o.d + o.len - 0.3 && y < 0.3) pit = true; continue; }
+    if (o.kind === 'pit' || o.kind === 'hole') { if (!noPit && d > o.d + 0.3 && d < o.d + o.len - 0.3 && y < 0.3 && (o.kind === 'pit' || Math.abs(x - o.x) < o.hw - 0.25)) pit = true; continue; }
     if (!OB[o.kind].surf || Math.abs(x - o.x) > o.hw) continue;
     const s = surfOf(o, d);
     if (s > g && y >= s - tol) g = s;
@@ -885,9 +902,9 @@ function genRow() {
   const gap = Math.max(17, spd * 1.3) + rnd() * 9;
   const room = seg.end - 30 - d;   // metres left before the corner zone
   if (d < 70) { coinLine(1, d, Math.min(d + gap - 3, d + room)); S.lastEnd = d; S.genD = d + gap; return; }
-  const lvl = clamp((d - 70) / 2600, 0, 1);
-  if (d > 260 && room > 6 && rnd() < 0.1 + lvl * 0.14) {   // a row across the whole road: jump the pit or the sandbags, slide under the net
-    const kind = pick(FULL), cl = Math.floor(rnd() * 3);
+  const lvl = clamp((d - 70) / 2600, 0, 1), Z = ZK[zoneOf(d)];
+  if (d > 260 && room > 6 && rnd() < Math.min(0.45, (0.1 + lvl * 0.14) * Z.full)) {   // a row across the whole road: jump the pit or the sandbags, slide under the net
+    const kind = pick(Z.fullK), cl = Math.floor(rnd() * 3);
     spawnObs(kind, 1, d);
     if (kind === 'canopy') coinLine(cl, d - 4, d + 3, 0.45);
     else for (let k = -3; k <= 3; k++) coinAt(d + OB[kind].len / 2 + k * 1.6, cl, 0.9 + 2.0 * (1 - (k / 3.6) ** 2));
@@ -896,18 +913,25 @@ function genRow() {
   }
   const lanes = [null, null, null];
   const big = () => { const r = rnd(); return r < 0.5 ? 'truck' : r < 0.75 ? 'caravan' : 'cont'; };
-  const act = () => (d > 220 && rnd() < 0.2 ? 'bunker' : pick(ACT));
-  const r = rnd(), anyT = () => (rnd() < 0.3 ? big() : act());
+  const act = () => {
+    const r2 = rnd();
+    if (Z.hole && d > 200 && r2 < Z.hole) return 'hole';
+    if (Z.civ && r2 < Z.civ) return 'civ';
+    if (d > 220 && r2 > 1 - (Z.bunker || 0.2)) return 'bunker';
+    return pick(Z.act || ACT);
+  };
+  const bigL = () => (Z.civBig && rnd() < Z.civBig ? 'civ' : big());   // a lane blocker (in the Kirya mostly a traffic jam)
+  const r = rnd(), anyT = () => (rnd() < 0.3 ? bigL() : act());
   if (r < 0.4 - lvl * 0.2) lanes[Math.floor(rnd() * 3)] = anyT();
   else if (r < 0.8 || d < 300) {
     const free = Math.floor(rnd() * 3);
-    for (let i = 0; i < 3; i++) if (i !== free) lanes[i] = rnd() < 0.45 ? big() : act();
+    for (let i = 0; i < 3; i++) if (i !== free) lanes[i] = rnd() < (Z.bigP || 0.45) ? bigL() : act();
     if (rnd() < lvl * 0.45) lanes[free] = act();
   } else for (let i = 0; i < 3; i++) lanes[i] = anyT();
   for (let i = 0; i < 3; i++) if (lanes[i] && OB[lanes[i]].len > room) lanes[i] = pick(ACT);   // long ones must end before the corner zone
   if (lanes.every((t) => BIG[t])) lanes[Math.floor(rnd() * 3)] = pick(ACT);
   const freeL = [0, 1, 2].filter((i) => !lanes[i]);
-  if (d > 320 && freeL.length >= 2 && room > 8 && rnd() < 0.14 + lvl * 0.16) lanes[pick(freeL)] = 'mpcar';   // an MP car coming at me in an open lane
+  if (d > 320 && freeL.length >= 2 && room > 8 && rnd() < Math.min(0.6, (0.14 + lvl * 0.16) * Z.mp)) lanes[pick(freeL)] = 'mpcar';   // an MP car coming at me in an open lane
   let maxLen = 1;
   const roofs = [], chains = [];   // lanes whose roof I can get onto: [lane, obstacles]; ramp convoys: [lane, end]
   lanes.forEach((t, i) => {
@@ -916,7 +940,12 @@ function genRow() {
     let end = o.len;
     if (t === 'mpcar') { o.minD = S.lastEnd + 3; o.v = 9 + rnd() * 5 + lvl * 4; o.go = false; }   // drives back toward me, not past the row before
     if (t === 'bunker') roofs.push([i, [o]]);
-    if (BIG[t] && d > 120 && rnd() < 0.5 && d - 8 > S.lastEnd + 1) {   // a ramp up to a convoy of 3-5 roofs to run along
+    if (t === 'civ') {   // a traffic jam: up to 2 more cars bumper to bumper - change lane or run along the roofs
+      const row = [o], n = Math.floor(rnd() * 3);
+      for (let k = 0; k < n && end + 0.7 + OB.civ.len < room - 2; k++) { row.push(spawnObs('civ', i, d + end + 0.7)); end += 0.7 + OB.civ.len; }
+      roofs.push([i, row]);
+    }
+    if (BIG[t] && d > 120 && rnd() < Z.ramp && d - 8 > S.lastEnd + 1) {   // a ramp up to a convoy of 3-5 roofs to run along
       const ramp = spawnObs('ramp', i, d - 8, OB[t].surf(o, 0));
       const row = [ramp, o];
       const n = 2 + Math.floor(rnd() * 3);
@@ -952,11 +981,11 @@ function genRow() {
   }
   if (roofs.length && rnd() < 0.8) { for (const o of (chains.length ? roofs.find((r) => r[0] === chains[0][0]) : pick(roofs))[1]) coinsOver(o); }   // coins along the roofs (the ramp's convoy first)
   else if (rnd() < 0.8) {
-    const cands = [0, 1, 2].filter((i) => i !== powLane && !BIG[lanes[i]] && lanes[i] !== 'bunker' && lanes[i] !== 'mpcar');
+    const cands = [0, 1, 2].filter((i) => i !== powLane && !BIG[lanes[i]] && lanes[i] !== 'bunker' && lanes[i] !== 'mpcar' && lanes[i] !== 'civ');
     if (cands.length) {
       const cl = pick(cands), t = lanes[cl];
       if (!t) coinLine(cl, Math.max(S.lastEnd + 2, d - gap * 0.7), d + maxLen - 1);
-      else if (t === 'bags' || t === 'wire') for (let k = -3; k <= 3; k++) coinAt(d + 0.4 + k * 1.5, cl, 0.9 + 2.0 * (1 - (k / 3.6) ** 2));
+      else if (t === 'bags' || t === 'wire' || t === 'hole') for (let k = -3; k <= 3; k++) coinAt(d + 0.4 + k * 1.5, cl, 0.9 + 2.0 * (1 - (k / 3.6) ** 2));
       else coinLine(cl, d - 4, d + 3, 0.45);
     }
   }
@@ -1136,9 +1165,7 @@ function drawHud() {
 const SCREENS = ['menu', 'pause', 'over', 'ranks', 'shop'];
 function show(id) { for (const s of SCREENS) $(s).hidden = s !== id; $('hud').hidden = !(id === '' || id === 'pause'); $('pows').hidden = $('hud').hidden; }
 function bestLine() { const b = +LS.get('best', 0); $('bestLine').textContent = b ? '🏆 השיא שלך: ' + b : ''; }
-$('name').value = LS.get('name', '');
-$('name').addEventListener('input', () => LS.set('name', $('name').value.trim()));
-const myName = () => ($('name').value.trim() || 'חייל').slice(0, 12);
+const myName = () => (String(LS.get('name', '')).trim() || 'חייל').slice(0, 12);   // the name I gave Shalishoot
 
 function resetWorld() {   // a fresh road from metre 0 (props too, so every run starts in the base)
   clearTrack();
@@ -1156,7 +1183,6 @@ function resetRun() {
 function start() {
   const a = audio();
   if (a && a.state === 'suspended') a.resume();
-  LS.set('name', $('name').value.trim());
   resetRun();
   S.state = 'play'; S.paused = false;
   show('');
@@ -1285,9 +1311,9 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------- the simulation (fixed steps) ----------
-const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1 };
+const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1, civ: 1, hole: 1 };
 const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', cont: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! רצים עליה עד הגג', bunker: '⬆ קופצים על הבונקר',
-  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡' };
+  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡' };
 function stumble() {
   if (S.t < S.chaseUntil) return caught();
   S.chaseUntil = S.t + 7; S.shake = 0.35; S.inv = 0.4;
@@ -1379,7 +1405,7 @@ function step(dt) {
       S.hinted[o.kind] = 1; if (isNew) LS.set('seen.' + o.kind, 1);
       hint(HINTS[o.kind]);
     }
-    if (o.d > S.dist + 3 || o.d + o.len < S.dist - 3 || o.kind === 'pit') { o.pd = o.px = false; continue; }
+    if (o.d > S.dist + 3 || o.d + o.len < S.dist - 3 || o.kind === 'pit' || o.kind === 'hole') { o.pd = o.px = false; continue; }
     const dOv = S.dist + PD > o.d && S.dist - PD < o.d + o.len;
     const xOv = Math.abs(S.x - o.x) < o.hw + PW;
     const yOv = OB[o.kind].surf ? S.y < surfOf(o, S.dist) - (S.air ? UP_AIR : UP_RUN) : S.y < o.y1 && S.y + h > o.y0;
@@ -1517,7 +1543,7 @@ function frame(now) {
     if (S.state === 'play') { while (S.genD < S.dist + 190) if (genRow() === false) break; }
     recycle();
     const z = zoneOf(S.dist);
-    if (z !== S.zone) { S.zone = z; if (S.state === 'play') toast(THEMES[z].name, 2); }
+    if (z !== S.zone) { S.zone = z; if (S.state === 'play') toast(THEMES[z].name + '\n' + ZK[z].sub, 2.6); }
     applyTheme(dt);
     if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.add('off');
     if (hintT > 0 && (hintT -= dt) <= 0) $('hint').hidden = true;

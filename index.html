@@ -10,6 +10,7 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>בורחים מהמצ</title>
+<script>if (window.top === window && !/^(localhost|127\.)/.test(location.hostname) && !window.SR_TEST && !navigator.webdriver && !/[?&]icon/.test(location.search)) location.replace('https://tomvinograd.github.io/shalishoot/#run');</script>
 <style>
 :root { color-scheme: dark; --bg: #1d2214; --panel: #2d3520; --line: #6b7a40; --fg: #f6f2dc; --dim: #cfc9a8; --hot: #e8552b; --gold: #ffcf3a; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -60,7 +61,7 @@ input[type=text] { width: 100%; background: rgba(0,0,0,.55); color: var(--fg); b
 #pows { position: fixed; z-index: 3; top: calc(64px + env(safe-area-inset-top)); left: 10px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; direction: ltr; }
 .pow { background: rgba(0,0,0,.5); border-radius: 10px; padding: 4px 8px; font-weight: 800; font-size: 14px; width: 120px; }
 .pow i { display: block; height: 5px; border-radius: 3px; background: var(--gold); margin-top: 3px; }
-#toast { position: fixed; z-index: 4; top: 26%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); border: 2px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 900; font-size: 20px; white-space: nowrap; pointer-events: none; transition: opacity .25s; text-shadow: 0 2px 2px #000; }
+#toast { position: fixed; z-index: 4; top: 26%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); border: 2px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 900; font-size: 20px; white-space: pre; text-align: center; pointer-events: none; transition: opacity .25s; text-shadow: 0 2px 2px #000; }
 #toast.off { opacity: 0; }
 #hint { position: fixed; z-index: 4; top: 38%; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
 /* end screen */
@@ -102,7 +103,6 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
   <div class="top"><h1>בורחים<br>מהמצ</h1><div class="tag">רצים, קופצים ומתחמקים - ושלא יתפסו אותך!</div></div>
   <div class="best" id="bestLine"></div>
   <div class="ver" id="ver"></div>
-  <input type="text" id="name" maxlength="12" placeholder="השם שלך (לטבלת השיאים)" autocomplete="off">
   <button class="big" id="playBtn">🏃 רוצו!</button>
   <div class="row"><button id="shopBtn">🎖️ דמויות <span id="shopBtnN" class="wal"></span></button><button id="boardBtn">🏆 שיאים</button></div>
   <div class="help"><b>⬅ ➡</b> נתיב · <b>⬆</b> קפיצה · <b>⬇</b> התכופפות<br>צומת - בוחרים צד · בור - קופצים · ניידת מצ ממול - זזים<br>נתקלתם? המצ מתקרב. פעמיים - נתפסתם!</div>
@@ -157,6 +157,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script type="module" src="game.js?v=7"></script>
+<script type="module" src="game.js?v=8"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 19;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 20;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -1198,6 +1198,7 @@ function skyRoute(d, spd, room, gap) {
   });
   const last = plan[plan.length - 1];
   S.lastEnd = last[1] + last[2]; S.genD = S.lastEnd + gap;
+  (S.skyEnds || (S.skyEnds = [])).push(S.lastEnd);   // the end of the route: a free parachute down
   return true;
 }
 function genRow() {
@@ -1547,7 +1548,7 @@ function resetWorld(keepZones) {   // a fresh road from metre 0 (props too); a n
 function resetRun() {
   resetWorld();
   Object.assign(S, { t: 0, score: 0, coins: 0, lane: 1, prevLane: 1, x: 0, y: 0, vy: 0, air: false, drop: false, slide: 0, inv: 0,
-    chaseUntil: 3, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0, chute: 0 }, genD: 30, lastEnd: 0, nextPow: 250, shake: 0, hinted: {}, pitFall: false, high: false, chuteOn: false });
+    chaseUntil: 3, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0, chute: 0 }, genD: 30, lastEnd: 0, nextPow: 250, shake: 0, hinted: {}, pitFall: false, high: false, chuteOn: false, skyEnds: [] });
 }
 function start() {
   const a = audio();
@@ -1570,7 +1571,7 @@ function countShow(k) {
   el.textContent = k; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
   SFX.lane();
 }
-function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.count = 0; countShow(0); S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false, high: false, chuteOn: false }); show('menu'); bestLine(); }
+function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.count = 0; countShow(0); S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false, high: false, chuteOn: false, skyEnds: [] }); show('menu'); bestLine(); }
 // ---------- the shop ----------
 let shopI = 0;
 const coinHtml = (n) => '<span class="coin"></span> ' + n;
@@ -1766,8 +1767,10 @@ function step(dt) {
   let fellSky = false;
   if (S.air) {
     if (S.y > 6) S.high = true;   // up with the planes
-    if (S.high && !S.chuteOn && S.vy < 0 && S.y < 6.4 && G < 3 && S.pw.chute > 0 && S.state === 'play') {   // missed the planes: the parachute opens
-      S.chuteOn = true; S.pw.chute = 0; S.drop = false; toast('🪂 המצנח נפתח!', 1.4); SFX.power();
+    if (S.high && !S.chuteOn && S.vy < 0 && S.y < 6.4 && G < 3 && S.state === 'play') {
+      const done = (S.skyEnds || []).some((e) => S.dist > e - 2 && S.dist < e + 30);
+      if (done) { S.chuteOn = true; S.drop = false; toast('🪂 נחיתה! כל הכבוד', 1.4); SFX.power(); }   // made it to the end: landed for free, my parachute is kept
+      else if (S.pw.chute > 0) { S.chuteOn = true; S.pw.chute = 0; S.drop = false; toast('🪂 המצנח נפתח!', 1.4); SFX.power(); }   // missed a plane: my parachute opens
     }
     S.vy -= GRAV * (S.drop ? 2.4 : 1) * dt;
     if (S.chuteOn) S.vy = Math.max(S.vy, -6);
@@ -1782,7 +1785,7 @@ function step(dt) {
   S.gnd = G;
   if (S.state === 'play' && !S.air && S.y < 0.3) for (const o of OBS) {   // a launch pad: up to the planes
     if (o.kind !== 'pad' || o.dead || o.seg !== S.seg || o.lane !== S.lane || S.dist < o.d || S.dist > o.d + o.len) continue;
-    S.air = true; S.vy = LAUNCH_V; S.drop = false; S.slide = 0; SFX.jump(); SFX.power(); toast('🚀 טסים!', 1.2);
+    S.air = true; S.high = true; S.vy = LAUNCH_V; S.drop = false; S.slide = 0; SFX.jump(); SFX.power(); toast('🚀 טסים!', 1.2);
     break;
   }
   if (S.slide > 0) S.slide -= dt;
@@ -1907,7 +1910,8 @@ function draw(dt) {
   placeMan(hero, S.seg, S.dist, S.x, S.y, S.lean + S.heroTurn, shadowG);
   chuteG.visible = !!S.chuteOn;
   if (S.chuteOn) { chuteG.position.copy(hero.root.position); chuteG.position.y += 3.3; chuteG.rotation.y = hero.root.rotation.y; }
-  S.camY += (shadowG - S.camY) * damp(5, dt);
+  const camT = S.high ? Math.max(shadowG, Math.min(S.y, 7.5)) : shadowG;   // up with the planes: stay at plane height, not the road between them
+  S.camY += (camT - S.camY) * damp(5, dt);
   if (S.inv > 0 && S.state === 'play') hero.root.visible = Math.floor(tt * 14) % 2 === 0; else hero.root.visible = true;
   // the military police: right behind when chasing, far back otherwise (round the last corner too)
   const chasing = S.state === 'menu' || S.state === 'icon' || S.state === 'caught' || S.state === 'over' || S.t < S.chaseUntil;
@@ -1937,7 +1941,8 @@ function draw(dt) {
   } else if (S.state === 'caught' || S.state === 'over') {
     wantPos.set(S.x + 1.6, 3.0, 5.2); wantLook.set(S.x, 1.1, 0.4);
   } else {
-    wantPos.set(S.x * 0.6, 5.2 + S.camY * 0.9 + (S.y - S.camY) * 0.3, 6.6); wantLook.set(S.x * 0.7, 0.1 + S.camY * 0.85 + (S.y - S.camY) * 0.35, -9);
+    const up = Math.max(0, S.camY - 4);   // high up: a bit higher still, to see the next plane
+    wantPos.set(S.x * 0.6, 5.2 + S.camY * 0.9 + up * 0.35 + (S.y - S.camY) * 0.3, 6.6); wantLook.set(S.x * 0.7, 0.1 + S.camY * 0.85 + up * 0.2 + (S.y - S.camY) * 0.35, -9);
   }
   const k = damp(S.state === 'play' ? 7 : 2.5, dt);
   camPos.lerp(wantPos, k); camLook.lerp(wantLook, k);

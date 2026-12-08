@@ -22,7 +22,7 @@ const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 8;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 9;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -803,7 +803,22 @@ const THEMES = [
 ];
 for (const th of THEMES) if (th.gate) th.gateTex = textTex(th.gate, 640, 72, th.gbg, '#ffffff', '900 40px Arial', '#f2d24a');
 const ZONE_LEN = 900;
-const zoneOf = (d) => Math.floor(Math.max(0, d) / ZONE_LEN) % THEMES.length;
+let ZORD = [Math.floor(rnd() * THEMES.length)], ZBAG = [];   // the areas of this run, in order (900 m each)
+function newZones(first) {
+  ZORD = [first === undefined ? Math.floor(rnd() * THEMES.length) : first];
+  ZBAG = [...THEMES.keys()].filter((z) => z !== ZORD[0]);
+}
+newZones(ZORD[0]);
+function zoneOf(d) {
+  const k = Math.floor(Math.max(0, d) / ZONE_LEN);
+  while (ZORD.length <= k) {
+    if (!ZBAG.length) ZBAG = [...THEMES.keys()];
+    const last = ZORD[ZORD.length - 1], c = ZBAG.filter((z) => z !== last);
+    const z = pick(c.length ? c : ZBAG);
+    ZBAG.splice(ZBAG.indexOf(z), 1); ZORD.push(z);
+  }
+  return ZORD[k];
+}
 const ZK = [   // what makes each area different: rows across the road (how often x, which), lane obstacles, MP cars x, ramp chance
   { sub: 'מסלול מכשולים!', full: 2.2, fullK: ['barricade', 'canopy', 'barricade', 'canopy', 'pit'], bigP: 0.22, act: ['bags', 'wire', 'boom', 'net', 'wire', 'bags'], bunker: 0.35, mp: 0.8, ramp: 0.3 },   // Tzrifin
   { sub: 'פקקים - מלא מכוניות!', full: 0.4, fullK: FULL, civ: 0.55, civBig: 0.75, bigP: 0.55, mp: 2.4, ramp: 0.5 },   // the Kirya
@@ -899,10 +914,11 @@ function genRow() {
     if (d < clearTo) { S.genD = S.lastEnd = clearTo; return; }
   }
   const spd = speedAt(S.t + Math.max(0, d - S.dist) / Math.max(S.spd, 8));
-  const gap = Math.max(17, spd * 1.3) + rnd() * 9;
+  const lvl0 = clamp((d - 70) / 3000, 0, 1.5);
+  const gap = Math.max(15, spd * (1.15 - 0.3 * lvl0)) + rnd() * 8 * (1 - lvl0 * 0.4);   // closer and closer (at most 0.7 s apart)
   const room = seg.end - 30 - d;   // metres left before the corner zone
   if (d < 70) { coinLine(1, d, Math.min(d + gap - 3, d + room)); S.lastEnd = d; S.genD = d + gap; return; }
-  const lvl = clamp((d - 70) / 2600, 0, 1), Z = ZK[zoneOf(d)];
+  const lvl = lvl0, Z = ZK[zoneOf(d)];
   if (d > 260 && room > 6 && rnd() < Math.min(0.45, (0.1 + lvl * 0.14) * Z.full)) {   // a row across the whole road: jump the pit or the sandbags, slide under the net
     const kind = pick(Z.fullK), cl = Math.floor(rnd() * 3);
     spawnObs(kind, 1, d);
@@ -948,10 +964,13 @@ function genRow() {
     if (BIG[t] && d > 120 && rnd() < Z.ramp && d - 8 > S.lastEnd + 1) {   // a ramp up to a convoy of 3-5 roofs to run along
       const ramp = spawnObs('ramp', i, d - 8, OB[t].surf(o, 0));
       const row = [ramp, o];
-      const n = 2 + Math.floor(rnd() * 3);
+      const n = 3 + Math.floor(rnd() * 3), jg = clamp(spd * 0.33, 6, 13);   // a jump gap: too wide to run across at this speed
       for (let k = 0; k < n; k++) {
-        const t2 = big(), gp = 0.5 + rnd() * 0.4;
+        const t2 = rnd() < 0.7 ? pick(['truck', 'truck', 'cont']) : big();
+        const hop = rnd() < 0.7 || OB[t2].surf(null, 0) > surfOf(row[row.length - 1], d + end - 0.1) + 0.45;   // too high a step to run up: a jump gap
+        const gp = hop ? jg * (0.9 + rnd() * 0.2) : 0.5 + rnd() * 0.4;
         if (end + gp + OB[t2].len > room - 2) break;
+        if (hop) { const y = surfOf(row[row.length - 1], d + end - 0.1) + 1.7; for (const f of [0.25, 0.5, 0.75]) coinAt(d + end + gp * f, i, y + 0.6 * (1 - Math.abs(f - 0.5) * 2)); }
         row.push(spawnObs(t2, i, d + end + gp)); end += gp + OB[t2].len;
       }
       roofs.push([i, row]);
@@ -1052,7 +1071,7 @@ function spawnProps() {
       if (kind === 'glassTower') g.scale.y = 0.7 + rnd() * 1.1;
       PROPS.push({ kind, g, d });
       const len = { barracks: 10, container: 7, tankV: 7, tent: 5, tank: 4, tower: 4, jeep: 5, stoneBld: 9, parade: 15, glassTower: 10, matcal: 11, bus: 12, car: 5, office: 8, kiosk: 4 }[kind] || 3;
-      S.propD[side] = d + len + 4 + rnd() * 12;
+      S.propD[side] = d + len + 2 + rnd() * 7;
     }
   }
   while (S.fenceD < propTo) {
@@ -1167,13 +1186,15 @@ function show(id) { for (const s of SCREENS) $(s).hidden = s !== id; $('hud').hi
 function bestLine() { const b = +LS.get('best', 0); $('bestLine').textContent = b ? '🏆 השיא שלך: ' + b : ''; }
 const myName = () => (String(LS.get('name', '')).trim() || 'חייל').slice(0, 12);   // the name I gave Shalishoot
 
-function resetWorld() {   // a fresh road from metre 0 (props too, so every run starts in the base)
+function resetWorld(keepZones) {   // a fresh road from metre 0 (props too); a new area order (from the menu: its area first)
+  if (!keepZones) newZones(S.state === 'menu' ? ZORD[0] : undefined);
   clearTrack();
   for (const p of PROPS) give(p.kind, p.g);
   PROPS = []; SEGS = [];
   addSeg();
-  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, roadD: -40, gateD: ZONE_LEN, zone: 0, seg: SEGS[0], turnOK: false, turns: 0, viewH: 0, lean: 0, heroTurn: 0 });
+  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, roadD: -40, gateD: ZONE_LEN, zone: zoneOf(0), seg: SEGS[0], turnOK: false, turns: 0, viewH: 0, lean: 0, heroTurn: 0 });
   S.aoff.set(0, 0, 0);
+  applyTheme(-1);
 }
 function resetRun() {
   resetWorld();
@@ -1187,7 +1208,7 @@ function start() {
   S.state = 'play'; S.paused = false;
   show('');
   whistle(0.1);
-  toast('🏃 רוצו! המצ מאחוריכם', 1.8);
+  toast('🏃 רוצו! המצ מאחוריכם\n' + THEMES[S.zone].name, 2.2);
 }
 function pause() { if (S.state !== 'play' || S.paused) return; S.paused = true; show('pause'); }
 window.SR_PAUSE = pause;   // Shalishoot calls it when the player leaves the game's frame
@@ -1312,7 +1333,7 @@ addEventListener('keydown', (e) => {
 
 // ---------- the simulation (fixed steps) ----------
 const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1, civ: 1, hole: 1 };
-const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', cont: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! רצים עליה עד הגג', bunker: '⬆ קופצים על הבונקר',
+const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', cont: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! עולים וקופצים ממשאית למשאית', bunker: '⬆ קופצים על הבונקר',
   pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡' };
 function stumble() {
   if (S.t < S.chaseUntil) return caught();
@@ -1657,8 +1678,8 @@ $('bBack').onclick = () => { if (boardFrom === 'over') show('over'); else toMenu
 
 // for tests
 function warp(d) {   // tests: jump to metre d on a fresh straight stretch
-  resetWorld();
+  resetWorld(true);
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, gateD: (Math.floor(d / ZONE_LEN) + 1) * ZONE_LEN, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { S, act, start, warp, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };
+window.SR = { S, act, start, warp, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };

@@ -22,7 +22,7 @@ const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 9;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 10;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -946,15 +946,31 @@ function genRow() {
   } else for (let i = 0; i < 3; i++) lanes[i] = anyT();
   for (let i = 0; i < 3; i++) if (lanes[i] && OB[lanes[i]].len > room) lanes[i] = pick(ACT);   // long ones must end before the corner zone
   if (lanes.every((t) => BIG[t])) lanes[Math.floor(rnd() * 3)] = pick(ACT);
+  if (d > 200 && room > 14 && rnd() < Math.min(0.55, (0.22 + lvl * 0.14) * Z.mp)) {   // a police row: MP cars (trains) in one or two lanes, one lane to get through
+    const open = Math.floor(rnd() * 3);
+    for (let i = 0; i < 3; i++) lanes[i] = i === open ? (rnd() < lvl * 0.5 ? pick(ACT) : null) : rnd() < 0.45 + lvl * 0.3 ? 'mpcar' : pick(ACT);
+    if (!lanes.includes('mpcar')) lanes[(open + 1) % 3] = 'mpcar';
+  }
   const freeL = [0, 1, 2].filter((i) => !lanes[i]);
-  if (d > 320 && freeL.length >= 2 && room > 8 && rnd() < Math.min(0.6, (0.14 + lvl * 0.16) * Z.mp)) lanes[pick(freeL)] = 'mpcar';   // an MP car coming at me in an open lane
+  if (d > 200 && freeL.length >= 2 && room > 8 && rnd() < Math.min(0.75, (0.28 + lvl * 0.22) * Z.mp)) {   // MP cars coming at me (like trains), always one lane left open
+    const l1 = pick(freeL); lanes[l1] = 'mpcar';
+    if (freeL.length === 3 && lvl > 0.3 && rnd() < 0.2 + lvl * 0.2) lanes[pick(freeL.filter((l) => l !== l1))] = 'mpcar';
+  }
   let maxLen = 1;
   const roofs = [], chains = [];   // lanes whose roof I can get onto: [lane, obstacles]; ramp convoys: [lane, end]
   lanes.forEach((t, i) => {
     if (!t) return;
     const o = spawnObs(t, i, d);
     let end = o.len;
-    if (t === 'mpcar') { o.minD = S.lastEnd + 3; o.v = 9 + rnd() * 5 + lvl * 4; o.go = false; }   // drives back toward me, not past the row before
+    if (t === 'mpcar') {   // drives back toward me, not past the row before; sometimes 2-3 bumper to bumper, like a train
+      o.minD = S.lastEnd + 3; o.v = 9 + rnd() * 5 + lvl * 4; o.go = false; o.lead = null;
+      const n = rnd() < 0.45 + lvl * 0.3 ? 1 + Math.floor(rnd() * 2) : 0;
+      for (let k = 1; k <= n && end + 1.2 + OB.mpcar.len < room - 2; k++) {
+        const c = spawnObs('mpcar', i, d + end + 1.2);
+        Object.assign(c, { minD: o.minD + k * (OB.mpcar.len + 1.2), v: o.v, go: false, lead: o });
+        end += 1.2 + OB.mpcar.len;
+      }
+    }
     if (t === 'bunker') roofs.push([i, [o]]);
     if (t === 'civ') {   // a traffic jam: up to 2 more cars bumper to bumper - change lane or run along the roofs
       const row = [o], n = Math.floor(rnd() * 3);
@@ -1413,7 +1429,7 @@ function step(dt) {
   }
   for (const k in S.pw) if (S.pw[k] > 0) S.pw[k] -= dt;
   for (const o of OBS) if (o.kind === 'mpcar' && !o.dead) {   // MP cars drive at me once I am near
-    if (!o.go && o.seg === S.seg && o.d - S.dist < 80) { o.go = true; SFX.siren(); }
+    if (!o.go && o.seg === S.seg && (o.lead ? o.lead.go : o.d - S.dist < clamp(S.spd * 3, 80, 150))) { o.go = true; if (!o.lead) SFX.siren(); }
     if (o.go && o.d > o.minD) { o.d = Math.max(o.minD, o.d - o.v * dt); place(o.g, o.seg, o.d, o.x); }
   }
   // obstacles (only those on my segment can touch me)

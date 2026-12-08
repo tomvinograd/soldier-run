@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 14;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 15;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -306,7 +306,9 @@ async function loadModel(name) {
   g.setIndex(new THREE.BufferAttribute(Uint16Array.from(I), 1));
   const tex = new THREE.Texture(img);
   tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
-  MODELS[name] = { g, mat: new THREE.MeshLambertMaterial({ map: tex }), joints: h.joints };
+  let back = 0;   // how far back the chest reaches (for a sign on the back)
+  for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1]; if (y > 1.05 && y < 1.35 && Math.abs(pos[i * 3]) < 0.2) back = Math.max(back, pos[i * 3 + 2]); }
+  MODELS[name] = { g, mat: new THREE.MeshLambertMaterial({ map: tex }), joints: h.joints, back };
 }
 function manShadow() {
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: TX.shadow, transparent: true, depthWrite: false }));
@@ -321,6 +323,10 @@ function makeModelMan(M) {   // bones: 0 body, 1-2 hips, 3-4 shoulders - the sam
   mesh.add(bones[0]); mesh.frustumCulled = false;
   root.add(mesh); root.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones));
+  if (M.sign) {   // the מצ letters on the back of the vest
+    const v = add(bones[0], new THREE.PlaneGeometry(0.42, 0.3), new THREE.MeshBasicMaterial({ map: M.sign, transparent: true }), 0, 1.2, M.back + 0.015);
+    v.material.color.setScalar(0.85);
+  }
   return { root, body: bones[0], legs: [bones[1], bones[2]], arms: [bones[3], bones[4]], shadow: manShadow(), ph: rnd() * 6, x: 0, model: true };
 }
 function makeMan(o) {
@@ -459,6 +465,13 @@ const mps = [0, 1].map((i) => {
   world.add(m.root, m.shadow);
   return m;
 });
+loadModel('mp').then(() => {   // the 3D MP officers replace the drawn ones
+  MODELS.mp.sign = TX.mp;
+  mps.forEach((m, i) => {
+    const n = makeModelMan(MODELS.mp); n.ph = m.ph; n.x = m.x;
+    world.remove(m.root, m.shadow); world.add(n.root, n.shadow); mps[i] = n;
+  });
+}).catch((e) => console.warn('mp model', e));
 
 // ---------- pools: obstacles, props, power-ups ----------
 const POOL = {};

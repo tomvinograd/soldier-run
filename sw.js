@@ -1,6 +1,6 @@
 // Network first, so updates arrive at once; the saved copy is used when offline.
-const CACHE = 'soldier-run-v14';
-const FILES = ['./', 'index.html', 'game.js?v=14', 'models/hero.bin?v=14', 'models/hero.jpg?v=14', 'lib/three.module.min.js', 'lib/three.core.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'soldier-run-v15';
+const FILES = ['./', 'index.html', 'game.js?v=15', 'models/hero.bin?v=15', 'models/hero.jpg?v=15', 'models/mp.bin?v=15', 'models/mp.jpg?v=15', 'lib/three.module.min.js', 'lib/three.core.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

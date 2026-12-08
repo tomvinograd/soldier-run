@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 23;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 24;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -682,7 +682,7 @@ Object.assign(OB, {
     return g;
   } },
   // a military police car driving at me, siren on: change lane
-  mpcar: { hw: 1.0, len: 4.4, y0: 0, y1: 1.3, build() {   // low enough to jump over one (the 2nd car of a train can't be: y1 9)
+  mpcar: { hw: 1.0, len: 4.4, y0: 0, y1: 1.3, build() {   // low enough to jump over
     const g = new THREE.Group();
     box(g, 2.0, 1.0, 4.4, 0xf2f2f2, 0, 0.85, -2.2);
     box(g, 1.85, 0.85, 2.4, 0xeaeaea, 0, 1.75, -2.6);
@@ -1318,7 +1318,7 @@ function genRow() {
       let k = 1;
       for (; k <= mpN && end + 1.2 + OB.mpcar.len < room - 2; k++) {
         const c = spawnObs('mpcar', i, d + end + 1.2);
-        Object.assign(c, { v: o.v, go: false, lead: o, y1: 2.3 });   // a jump (top 2.1 m) clears one car, never two; from the planes they pass below
+        Object.assign(c, { v: o.v, go: false, lead: o });   // caught only by touching a car (Tom) - no invisible boxes
         end += 1.2 + OB.mpcar.len;
       }
       const [a, b] = meetZone(d, k, spd, mpV);
@@ -1729,7 +1729,7 @@ addEventListener('keydown', (e) => {
 // ---------- the simulation (fixed steps) ----------
 const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1, civ: 1, hole: 1, asb: 1, sea: 1, pad: 1 };
 const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', cont: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! עולים וקופצים ממשאית למשאית', bunker: '⬆ קופצים על הבונקר',
-  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת! ⬅ ➡ או ⬆ מעל אחת', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡', asb: '🧱 אסבסט! גבוה מדי - עוברים נתיב', sea: '🌊 מים! קופצים לספינה', ship: '⬆ קופצים מספינה לספינה', pad: '🚀 מקפצה למטוסים! בלי 🪂 מצנח אסור ליפול' };
+  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת! ⬅ ➡ או ⬆', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡', asb: '🧱 אסבסט! גבוה מדי - עוברים נתיב', sea: '🌊 מים! קופצים לספינה', ship: '⬆ קופצים מספינה לספינה', pad: '🚀 מקפצה למטוסים! בלי 🪂 מצנח אסור ליפול' };
 function stumble() {
   if (S.t < S.chaseUntil) return caught();
   S.chaseUntil = S.t + 7; S.shake = 0.35; S.inv = 0.4;

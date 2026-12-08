@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 25;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 26;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -1174,6 +1174,15 @@ function mpOK(L, d0, n, spd, v) {
   const [a, b] = meetZone(d0, n, spd, v);
   return [0, 1, 2].some((l) => l !== L && laneOpen(l, a, b));
 }
+// a parachute opened: a clean strip to land on (Tom) - nothing on the road from here to a few seconds after I touch down,
+// and no MP car already driving at it; the planes above stay
+function clearLanding() {
+  const a = S.dist - 3, b = S.dist + S.spd * (S.y / 6 + 0.3) + 35;
+  for (const o of OBS) {
+    if (o.dead || o.kind === 'plane' || o.seg !== S.seg) continue;
+    if ((o.d < b && o.d + o.len > a) || (o.kind === 'mpcar' && o.d > a && o.d < b + 160)) { o.dead = true; o.g.visible = false; }
+  }
+}
 function stretch(o, L) { o.len = L; o.g.scale.z = L / OB[o.kind].len; return o; }
 function coinArc(d0, len, lane, y) { for (const f of [0.25, 0.5, 0.75]) coinAt(d0 + len * f, lane, y + 0.7 * (1 - Math.abs(f - 0.5) * 2)); }
 // navy base: the road ends in the sea; ships across the whole road, jump from deck to deck (falling in = caught)
@@ -1809,8 +1818,8 @@ function step(dt) {
     if (S.y > 6) S.high = true;   // up with the planes
     if (S.high && !S.chuteOn && S.vy < 0 && S.y < 6.4 && G < 3 && S.state === 'play') {
       const done = (S.skyEnds || []).some((e) => S.dist > e - 2 && S.dist < e + 30);
-      if (done) { S.chuteOn = true; S.drop = false; toast('🪂 נחיתה! כל הכבוד', 1.4); SFX.power(); }   // made it to the end: landed for free, my parachute is kept
-      else if (S.pw.chute > 0) { S.chuteOn = true; S.pw.chute = 0; S.drop = false; toast('🪂 המצנח נפתח!', 1.4); SFX.power(); }   // missed a plane: my parachute opens
+      if (done) { S.chuteOn = true; S.drop = false; clearLanding(); toast('🪂 נחיתה! כל הכבוד', 1.4); SFX.power(); }   // made it to the end: landed for free, my parachute is kept
+      else if (S.pw.chute > 0) { S.chuteOn = true; S.pw.chute = 0; S.drop = false; clearLanding(); toast('🪂 המצנח נפתח!', 1.4); SFX.power(); }   // missed a plane: my parachute opens
     }
     S.vy -= GRAV * (S.drop ? 2.4 : 1) * dt;
     if (S.chuteOn) S.vy = Math.max(S.vy, -6);

@@ -56,7 +56,7 @@ input[type=text] { width: 100%; background: rgba(0,0,0,.55); color: var(--fg); b
 #hud .box { background: rgba(0,0,0,.45); border-radius: 12px; padding: 4px 12px; font-weight: 900; text-shadow: 0 2px 2px #000; }
 #score { font-size: 30px; min-width: 70px; text-align: center; }
 #coins { font-size: 22px; display: flex; align-items: center; gap: 6px; }
-.coin { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background: url(ui/coin.webp?v=25) center / contain no-repeat; }
+.coin { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background: url(ui/coin.webp?v=26) center / contain no-repeat; }
 .ic { width: 1.45em; height: 1.45em; vertical-align: -0.38em; }
 .ics { width: 1.2em; height: 1.2em; vertical-align: -0.3em; }
 .hic { width: 1.25em; height: 1.25em; vertical-align: -0.22em; }
@@ -101,7 +101,7 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 <canvas id="c"></canvas>
 
 <div id="hud" hidden>
-  <button id="pauseBtn" aria-label="הפסקה"><img class="bic" src="ui/pause.webp?v=25" alt=""></button>
+  <button id="pauseBtn" aria-label="הפסקה"><img class="bic" src="ui/pause.webp?v=26" alt=""></button>
   <div class="box" id="score">0</div>
   <div class="box" id="coins"><span class="coin"></span><span id="coinN">0</span></div>
 </div>
@@ -111,17 +111,17 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 <div id="hint" hidden></div>
 
 <section class="screen" id="menu">
-  <button id="muteBtn" aria-label="צליל"><img class="bic" src="ui/snd-on.webp?v=25" alt=""></button>
-  <div class="top"><img class="emb" src="ui/emblem.webp?v=25" alt=""><h1>בורחים<br>מהמצ</h1><div class="tag">רצים, קופצים ומתחמקים - ושלא יתפסו אותך!</div></div>
+  <button id="muteBtn" aria-label="צליל"><img class="bic" src="ui/snd-on.webp?v=26" alt=""></button>
+  <div class="top"><img class="emb" src="ui/emblem.webp?v=26" alt=""><h1>בורחים<br>מהמצ</h1><div class="tag">רצים, קופצים ומתחמקים - ושלא יתפסו אותך!</div></div>
   <div class="best" id="bestLine"></div>
   <div class="ver" id="ver"></div>
-  <button class="big" id="playBtn"><img class="ic" src="ui/run.webp?v=25" alt=""> רוצו!</button>
-  <div class="row"><button id="shopBtn"><img class="ic" src="ui/chars.webp?v=25" alt=""> דמויות <span id="shopBtnN" class="wal"></span></button><button id="boardBtn"><img class="ic" src="ui/trophy.webp?v=25" alt=""> שיאים</button></div>
-  <div class="help"><b>⬅ ➡</b> נתיב · <b>⬆</b> קפיצה · <b>⬇</b> התכופפות<br>צומת - בוחרים צד · בור - קופצים · ניידת ממול - זזים או קופצים מעליה<br>חיל הים - קופצים בין ספינות · חיל האוויר - מקפצה למטוסים (בלי <img class="ics" src="ui/p-chute.webp?v=25" alt=""> מצנח אסור ליפול)<br>נתקלתם? המצ מתקרב. פעמיים - נתפסתם!</div>
+  <button class="big" id="playBtn"><img class="ic" src="ui/run.webp?v=26" alt=""> רוצו!</button>
+  <div class="row"><button id="shopBtn"><img class="ic" src="ui/chars.webp?v=26" alt=""> דמויות <span id="shopBtnN" class="wal"></span></button><button id="boardBtn"><img class="ic" src="ui/trophy.webp?v=26" alt=""> שיאים</button></div>
+  <div class="help"><b>⬅ ➡</b> נתיב · <b>⬆</b> קפיצה · <b>⬇</b> התכופפות<br>צומת - בוחרים צד · בור - קופצים · ניידת ממול - זזים או קופצים מעליה<br>חיל הים - קופצים בין ספינות · חיל האוויר - מקפצה למטוסים (בלי <img class="ics" src="ui/p-chute.webp?v=26" alt=""> מצנח אסור ליפול)<br>נתקלתם? המצ מתקרב. פעמיים - נתפסתם!</div>
 </section>
 
 <section class="screen" id="shop" hidden>
-  <div class="top"><h2><img class="hic" src="ui/chars.webp?v=25" alt=""> דמויות</h2><div class="wal big2" id="shWallet"></div></div>
+  <div class="top"><h2><img class="hic" src="ui/chars.webp?v=26" alt=""> דמויות</h2><div class="wal big2" id="shWallet"></div></div>
   <div class="shname" id="shName"></div>
   <div class="note shdesc" id="shDesc"></div>
   <div class="row shrow"><button id="shPrev" aria-label="הקודם">▶</button><button class="big" id="shAct"></button><button id="shNext" aria-label="הבא">◀</button></div>
@@ -130,9 +130,9 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 </section>
 
 <section class="screen dark" id="pause" hidden>
-  <h2><img class="hic" src="ui/pause.webp?v=25" alt=""> הפסקה</h2>
+  <h2><img class="hic" src="ui/pause.webp?v=26" alt=""> הפסקה</h2>
   <button class="big" id="resumeBtn">▶ ממשיכים לרוץ</button>
-  <button id="quitBtn"><img class="ic" src="ui/home.webp?v=25" alt=""> יציאה לתפריט</button>
+  <button id="quitBtn"><img class="ic" src="ui/home.webp?v=26" alt=""> יציאה לתפריט</button>
 </section>
 
 <section class="screen dark" id="over" hidden>
@@ -140,11 +140,11 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
   <div class="caught" id="overLine"></div>
   <div class="bigscore" id="overScore">0</div>
   <div class="stats"><span id="overCoins"></span><span id="overMeters"></span></div>
-  <div class="rec" id="overRec" hidden><img class="ic" src="ui/trophy.webp?v=25" alt=""> שיא חדש!</div>
+  <div class="rec" id="overRec" hidden><img class="ic" src="ui/trophy.webp?v=26" alt=""> שיא חדש!</div>
   <div class="note" id="overBest"></div>
   <div class="note" id="overWallet"></div>
-  <button class="big" id="againBtn"><img class="ic" src="ui/again.webp?v=25" alt=""> עוד ריצה</button>
-  <div class="row"><button id="overBoardBtn"><img class="ic" src="ui/trophy.webp?v=25" alt=""> טבלה</button><button id="overMenuBtn"><img class="ic" src="ui/home.webp?v=25" alt=""> תפריט</button></div>
+  <button class="big" id="againBtn"><img class="ic" src="ui/again.webp?v=26" alt=""> עוד ריצה</button>
+  <div class="row"><button id="overBoardBtn"><img class="ic" src="ui/trophy.webp?v=26" alt=""> טבלה</button><button id="overMenuBtn"><img class="ic" src="ui/home.webp?v=26" alt=""> תפריט</button></div>
 </section>
 
 <section class="screen dark" id="ranks" hidden>
@@ -169,6 +169,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script type="module" src="game.js?v=25"></script>
+<script type="module" src="game.js?v=26"></script>
 </body>
 </html>

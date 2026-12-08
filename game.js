@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 15;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 16;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -288,21 +288,20 @@ async function loadModel(name) {
   const P = new Int16Array(buf, o, n * 4); o += n * 8;
   const N = new Int8Array(buf, o, n * 4); o += n * 4;
   const U = new Uint16Array(buf, o, n * 2); o += n * 4;
-  const J = new Uint8Array(buf, o, n * 4); o += n * 4;
-  const W = new Uint8Array(buf, o, n * 4); o += n * 4;
+  const J = h.static ? null : new Uint8Array(buf, o, n * 4); if (J) o += n * 4;
+  const W = h.static ? null : new Uint8Array(buf, o, n * 4); if (W) o += n * 4;
   const I = new Uint16Array(buf, o, h.i);
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), w = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
     for (let c = 0; c < 3; c++) { pos[i * 3 + c] = (P[i * 4 + c] / 32767) * h.q; nor[i * 3 + c] = N[i * 4 + c] / 127; }
     uv[i * 2] = U[i * 2] / 65535; uv[i * 2 + 1] = U[i * 2 + 1] / 65535;
-    for (let c = 0; c < 4; c++) w[i * 4 + c] = W[i * 4 + c] / 255;
+    if (W) for (let c = 0; c < 4; c++) w[i * 4 + c] = W[i * 4 + c] / 255;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(J), 4));
-  g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+  if (J) { g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(J), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4)); }
   g.setIndex(new THREE.BufferAttribute(Uint16Array.from(I), 1));
   const tex = new THREE.Texture(img);
   tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
@@ -465,6 +464,18 @@ const mps = [0, 1].map((i) => {
   world.add(m.root, m.shadow);
   return m;
 });
+// obstacles made from Tom's 3D models (tests/make_static.py fits each one into its obstacle's box): the drawn ones swap over when it loads
+function modelObs(kind, name, surf) {
+  loadModel(name).then(() => {
+    const M = MODELS[name];
+    const fill = (g) => { g.clear(); g.add(new THREE.Mesh(M.g, M.mat)); return g; };
+    OB[kind].build = () => fill(new THREE.Group());
+    if (surf) OB[kind].surf = surf;
+    for (const g of POOL[kind] || []) fill(g);
+    for (const o of OBS) if (o.kind === kind) fill(o.g);
+  }).catch((e) => console.warn(name + ' model', e));
+}
+modelObs('truck', 'truck', (o, dd) => (dd < 5.4 ? 3.32 : dd < 7.2 ? 3.08 : 2.88));   // canvas, its front, the cab
 loadModel('mp').then(() => {   // the 3D MP officers replace the drawn ones
   MODELS.mp.sign = TX.mp;
   mps.forEach((m, i) => {

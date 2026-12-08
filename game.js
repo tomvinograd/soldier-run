@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 12;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 13;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -274,7 +274,57 @@ for (let i = 0; i < 26; i++) {
 world.add(hills);
 
 // ---------- people ----------
+// ---------- 3D models made from Tom's pictures (tests/make_model.py packs them: rigged, small) ----------
+const MODELS = {};
+async function loadModel(name) {
+  const [buf, img] = await Promise.all([
+    fetch(`models/${name}.bin?v=${GAME_V}`).then((r) => { if (!r.ok) throw new Error('model ' + r.status); return r.arrayBuffer(); }),
+    new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `models/${name}.jpg?v=${GAME_V}`; }),
+  ]);
+  const hl = new DataView(buf).getUint32(0, true);
+  const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
+  const n = h.n;
+  let o = 4 + hl;
+  const P = new Int16Array(buf, o, n * 4); o += n * 8;
+  const N = new Int8Array(buf, o, n * 4); o += n * 4;
+  const U = new Uint16Array(buf, o, n * 2); o += n * 4;
+  const J = new Uint8Array(buf, o, n * 4); o += n * 4;
+  const W = new Uint8Array(buf, o, n * 4); o += n * 4;
+  const I = new Uint16Array(buf, o, h.i);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), w = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    for (let c = 0; c < 3; c++) { pos[i * 3 + c] = (P[i * 4 + c] / 32767) * h.q; nor[i * 3 + c] = N[i * 4 + c] / 127; }
+    uv[i * 2] = U[i * 2] / 65535; uv[i * 2 + 1] = U[i * 2 + 1] / 65535;
+    for (let c = 0; c < 4; c++) w[i * 4 + c] = W[i * 4 + c] / 255;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Uint16Array.from(J), 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+  g.setIndex(new THREE.BufferAttribute(Uint16Array.from(I), 1));
+  const tex = new THREE.Texture(img);
+  tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+  MODELS[name] = { g, mat: new THREE.MeshLambertMaterial({ map: tex }), joints: h.joints };
+}
+function manShadow() {
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: TX.shadow, transparent: true, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.03;
+  return sh;
+}
+function makeModelMan(M) {   // bones: 0 body, 1-2 hips, 3-4 shoulders - the same parts pose() moves on the code-drawn man
+  const root = new THREE.Group();
+  const bones = M.joints.map((j) => { const b = new THREE.Bone(); b.position.set(j[0], j[1], j[2]); return b; });
+  for (let i = 1; i < bones.length; i++) bones[0].add(bones[i]);
+  const mesh = new THREE.SkinnedMesh(M.g, M.mat);
+  mesh.add(bones[0]); mesh.frustumCulled = false;
+  root.add(mesh); root.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  return { root, body: bones[0], legs: [bones[1], bones[2]], arms: [bones[3], bones[4]], shadow: manShadow(), ph: rnd() * 6, x: 0, model: true };
+}
 function makeMan(o) {
+  if (o.model && MODELS[o.model]) return makeModelMan(MODELS[o.model]);
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   const legs = [], arms = [];
@@ -379,7 +429,7 @@ function pose(m, st, dt, rate) {
 // characters: bought with the coins of all runs (the wallet), chosen in the shop
 const BASE = { shirt: 0x5f6b3c, pants: 0x55613a, boot: 0x2b2117, belt: 0x3a3424, skin: 0xd9a77c, helmet: 0x4e5a30, pack: 0x4a5530, packTop: 0x3d4628 };
 const CHARS = [
-  { id: 'tiron', n: 'הטירון', d: 'קסדה, תרמיל ורובה. יוצא לדרך', p: 0, o: {} },
+  { id: 'tiron', n: 'הטירון', d: 'קסדה, תרמיל ורובה. יוצא לדרך', p: 0, o: { model: 'hero' } },
   { id: 'jobnik', n: "הג'ובניק", d: 'קפה ביד ומשקפיים. לא רגיל לרוץ', p: 300, o: { hat: 'hair', hairTop: 0x2a1d14, glasses: 0x202020, hold: 'mug', pack: 0, shirt: 0x6c7846 } },
   { id: 'golani', n: "הגולנצ'יק", d: 'כומתה חומה, לב של אריה', p: 700, o: { hat: 'beret', beret: 0x6b4526 } },
   { id: 'tzanhan', n: 'הצנחן', d: 'כומתה אדומה ונעליים אדומות', p: 1200, o: { hat: 'beret', beret: 0x8e1d2c, boot: 0x8a3e22, glasses: 0x111111 } },
@@ -401,6 +451,9 @@ function setHero(id) {
   hero = makeMan(Object.assign({}, BASE, charOf(id).o)); hero.ph = ph; heroId = id;
   world.add(hero.root, hero.shadow);
 }
+loadModel('hero').then(() => {   // the 3D recruit replaces the drawn one as soon as it has loaded
+  if (charOf(heroId).o.model === 'hero') { const id = heroId; heroId = null; setHero(id); }
+}).catch((e) => console.warn('hero model', e));
 const mps = [0, 1].map((i) => {
   const m = makeMan({ shirt: 0x6b7048, pants: 0x5c6040, boot: 0x1c1c1c, belt: 0x1c1c1c, skin: i ? 0xc68f65 : 0xe0b48e, helmet: 0xf3f3f3, vest: true });
   world.add(m.root, m.shadow);
@@ -1766,7 +1819,7 @@ const chuteG = (() => {
     g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(a) * r, 0.25, Math.sin(a) * r), new THREE.Vector3(0, -2.2, 0)]), lm));
   }
   g.visible = false;
-  scene.add(g);
+  world.add(g);   // beside the hero, in the turning world
   return g;
 })();
 function placeMan(m, seg, d, x, y, rot, gnd) {
@@ -1810,7 +1863,7 @@ function draw(dt) {
   const shadowG = groundAt(S.seg, S.dist, S.x, S.y + 0.01, 0);
   placeMan(hero, S.seg, S.dist, S.x, S.y, S.lean + S.heroTurn, shadowG);
   chuteG.visible = !!S.chuteOn;
-  if (S.chuteOn) { chuteG.position.copy(hero.position); chuteG.position.y += 4.2; chuteG.rotation.y = hero.rotation.y; }
+  if (S.chuteOn) { chuteG.position.copy(hero.root.position); chuteG.position.y += 3.3; chuteG.rotation.y = hero.root.rotation.y; }
   S.camY += (shadowG - S.camY) * damp(5, dt);
   if (S.inv > 0 && S.state === 'play') hero.root.visible = Math.floor(tt * 14) % 2 === 0; else hero.root.visible = true;
   // the military police: right behind when chasing, far back otherwise (round the last corner too)
@@ -1986,4 +2039,4 @@ function warp(d) {   // tests: jump to metre d on a fresh straight stretch
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, gateD: (Math.floor(d / ZONE_LEN) + 1) * ZONE_LEN, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { S, act, start, warp, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };
+window.SR = { S, act, start, warp, MODELS, hero: () => hero, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };

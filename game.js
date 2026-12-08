@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 11;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 12;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -233,6 +233,14 @@ const signTex = SIGNS.map((s) => canvasTex(256, 112, (g, w, h) => {
   heText(g, s, w / 2, h / 2 + 3, '900 34px Arial', '#2a2a2a');
 }));
 const iconTex = {
+  chute: canvasTex(128, 128, (g) => {
+    g.fillStyle = '#9fd3f5'; g.fillRect(0, 0, 128, 128);
+    const cols = ['#ff7a1a', '#ffffff', '#ff7a1a', '#ffffff', '#ff7a1a'];
+    for (let i = 0; i < 5; i++) { g.fillStyle = cols[i]; g.beginPath(); g.moveTo(64, 60); g.arc(64, 60, 50, Math.PI + i * Math.PI / 5, Math.PI + (i + 1) * Math.PI / 5); g.fill(); }
+    g.strokeStyle = '#333'; g.lineWidth = 3;
+    for (const x of [16, 40, 88, 112]) { g.beginPath(); g.moveTo(x, 60); g.lineTo(64, 104); g.stroke(); }
+    g.fillStyle = '#4b5320'; g.fillRect(56, 100, 16, 22);
+  }),
   magnet: canvasTex(128, 128, (g) => {
     g.fillStyle = '#2b2b2b'; g.fillRect(0, 0, 128, 128);
     g.lineWidth = 26; g.strokeStyle = '#e0312b'; g.beginPath(); g.arc(64, 58, 32, Math.PI, 0, true); g.stroke();
@@ -250,6 +258,7 @@ const POWER = {
   magnet: { n: '🧲 מגנט', t: 10 },
   shield: { n: '🩹 גימלים', t: 25 },
   x2: { n: '✖2 נקודות', t: 12 },
+  chute: { n: '🪂 מצנח', t: 1 },   // kept until I fall from a plane (air force base only)
 };
 
 // ---------- ground (follows the view, its pattern stays put) and far hills ----------
@@ -993,7 +1002,7 @@ const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THRE
 const S = {
   state: 'menu', paused: false, t: 0, dist: 0, spd: 0, score: 0, coins: 0,
   lane: 1, prevLane: 1, x: 0, y: 0, vy: 0, air: false, drop: false, slide: 0, inv: 0,
-  chaseUntil: -1, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0 },
+  chaseUntil: -1, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0, chute: 0 },
   genD: 0, lastEnd: 0, nextPow: 0, propD: [0, 0], fenceD: 0, lampD: 0, roadD: 0, zone: 0, shake: 0,
   seg: null, turnOK: false, turns: 0, viewH: 0, aoff: new THREE.Vector3(), lean: 0, heroTurn: 0,
   camY: 0, gnd: 0, shop: false,
@@ -1037,8 +1046,8 @@ function groundAt(seg, d, x, y, tol, noPit) {
 }
 function coinsOver(o) { for (let dd = 0.6; dd < o.len - 0.3; dd += 2.4) coinAt(o.d + dd, o.lane, surfOf(o, o.d + dd) + 0.9); }
 function coinLine(lane, d0, d1, y) { for (let d = d0; d <= d1; d += 2.4) coinAt(d, lane, y === undefined ? 0.9 : y); }
-function spawnPow(lane, d) {
-  const type = pick(Object.keys(POWER));
+function spawnPow(lane, d, type) {
+  type = type || pick(['magnet', 'shield', 'x2']);
   const g = take('pow', () => {
     const gg = new THREE.Group();
     const b = add(gg, boxG(0.7, 0.7, 0.7), new THREE.MeshBasicMaterial({ map: iconTex.magnet }), 0, 0, 0);
@@ -1053,6 +1062,11 @@ function spawnPow(lane, d) {
 }
 
 // one row of obstacles, then a gap that grows with the speed; nothing from 30 m before a corner to 20 m after it
+const FLAT = { pit: 1, hole: 1, pad: 1, plane: 1 };   // things an MP car drives over or under
+function laneClear(L, a, b) {   // nothing in lane L (or across the road) between metres a and b
+  for (const o of OBS) { if (o.dead || FLAT[o.kind] || o.d > b || o.d + o.len < a) continue; if (o.hw > 3 || o.lane === L) return false; }
+  return true;
+}
 function stretch(o, L) { o.len = L; o.g.scale.z = L / OB[o.kind].len; return o; }
 function coinArc(d0, len, lane, y) { for (const f of [0.25, 0.5, 0.75]) coinAt(d0 + len * f, lane, y + 0.7 * (1 - Math.abs(f - 0.5) * 2)); }
 // navy base: the road ends in the sea; ships across the whole road, jump from deck to deck (falling in = caught)
@@ -1093,6 +1107,7 @@ function skyRoute(d, spd, room, gap) {
   }
   if (plan.length < 3) return false;
   spawnObs('pad', plan[0][0], d);
+  spawnPow(plan[0][0], Math.max(S.lastEnd + 2, d - 30), 'chute');   // take it: the only way to survive a fall from the planes
   coinLine(plan[0][0], d - 24, d - 1);
   plan.forEach(([l, p0, L], k) => {
     stretch(spawnObs('plane', l, p0), L);
@@ -1125,13 +1140,17 @@ function genRow() {
   if (Z.sky && d > 200 && room > 110 && rnd() < Z.sky && skyRoute(d, spd, room, gap)) return;
   if (S.asb && (d >= S.asb.to || S.asb.seg !== seg)) S.asb = null;
   if (Z.asb && !S.asb && d > 250 && room > 50 && rnd() < Z.asb) {   // an asbestos hut: one lane blocked for 40-90 m
-    const n = Math.min(4 + Math.floor(rnd() * 6), Math.floor((room - 4) / OB.asb.len)), L = Math.floor(rnd() * 3);
+    const n = Math.min(4 + Math.floor(rnd() * 6), Math.floor((room - 4) / OB.asb.len)), L = pick([0, 1, 2].filter((l) => !S.mpRes || l !== S.mpRes.lane));
     for (let k = 0; k < n; k++) { const a = spawnObs('asb', L, d + k * OB.asb.len); a.g.userData.sign.visible = k === 0; }
     S.asb = { lane: L, to: d + n * OB.asb.len, seg };
   }
   const asbL = S.asb ? S.asb.lane : -1;
-  if (asbL < 0 && d > 260 && room > 6 && rnd() < Math.min(0.45, (0.1 + lvl * 0.14) * Z.full)) {   // a row across the whole road: jump the pit or the sandbags, slide under the net
-    const kind = pick(Z.fullK), cl = Math.floor(rnd() * 3);
+  // MP cars keep driving, so their lane is planned ahead: kept empty for a while, then the car (or train) comes down it
+  if (S.mpRes && S.mpRes.seg !== seg) S.mpRes = null;
+  if (!S.mpRes && d > 150 && rnd() < Math.min(0.6, (0.25 + lvl * 0.15) * Z.mp)) S.mpRes = { lane: pick([0, 1, 2].filter((l) => l !== asbL)), from: d, seg };
+  const resL = S.mpRes ? S.mpRes.lane : -1;
+  if (asbL < 0 && d > 260 && room > 6 && rnd() < Math.min(0.45, (0.1 + lvl * 0.14) * Z.full) * (resL >= 0 ? 0.5 : 1)) {   // a row across the whole road: jump the pit or the sandbags, slide under the net
+    const kind = resL >= 0 ? 'pit' : pick(Z.fullK), cl = Math.floor(rnd() * 3);   // a car can drive over a pit, not through sandbags
     spawnObs(kind, 1, d);
     if (kind === 'canopy') coinLine(cl, d - 4, d + 3, 0.45);
     else for (let k = -3; k <= 3; k++) coinAt(d + OB[kind].len / 2 + k * 1.6, cl, 0.9 + 2.0 * (1 - (k / 3.6) ** 2));
@@ -1157,20 +1176,29 @@ function genRow() {
   } else for (let i = 0; i < 3; i++) lanes[i] = anyT();
   for (let i = 0; i < 3; i++) if (lanes[i] && OB[lanes[i]].len > room) lanes[i] = pick(ACT);   // long ones must end before the corner zone
   if (lanes.every((t) => BIG[t])) lanes[Math.floor(rnd() * 3)] = pick(ACT);
+  const reach = clamp(spd * 3, 80, 150) * (18 + lvl * 4) / (spd + 18 + lvl * 4) + 10;   // how far back an MP car drives before it meets me
   if (d > 200 && room > 14 && rnd() < Math.min(0.55, (0.22 + lvl * 0.14) * Z.mp)) {   // a police row: MP cars (trains) in one or two lanes, one lane to get through
     const open = Math.floor(rnd() * 3);
     for (let i = 0; i < 3; i++) lanes[i] = i === open ? (rnd() < lvl * 0.5 ? pick(ACT) : null) : rnd() < 0.45 + lvl * 0.3 ? 'mpcar' : pick(ACT);
     if (!lanes.includes('mpcar')) lanes[(open + 1) % 3] = 'mpcar';
+    for (let i = 0; i < 3; i++) if (lanes[i] === 'mpcar' && !laneClear(i, d - reach, d)) lanes[i] = pick(ACT);   // something in the way of its drive
   }
   const freeL = [0, 1, 2].filter((i) => !lanes[i]);
-  if (d > 200 && freeL.length >= 2 && room > 8 && rnd() < Math.min(0.75, (0.28 + lvl * 0.22) * Z.mp)) {   // MP cars coming at me (like trains), always one lane left open
-    const l1 = pick(freeL); lanes[l1] = 'mpcar';
-    if (freeL.length === 3 && lvl > 0.3 && rnd() < 0.2 + lvl * 0.2) lanes[pick(freeL.filter((l) => l !== l1))] = 'mpcar';
+  const okL = freeL.filter((l) => laneClear(l, d - reach, d));   // a clear lane all the way it will drive
+  if (d > 200 && freeL.length >= 2 && okL.length && room > 8 && rnd() < Math.min(0.75, (0.28 + lvl * 0.22) * Z.mp)) {   // MP cars coming at me (like trains), always one lane left open
+    const l1 = pick(okL); lanes[l1] = 'mpcar';
+    const l2 = okL.filter((l) => l !== l1);
+    if (freeL.length === 3 && l2.length && lvl > 0.3 && rnd() < 0.2 + lvl * 0.2) lanes[pick(l2)] = 'mpcar';
   }
-  if (asbL >= 0) {   // the asbestos lane stays empty, and one of the other two can be got through
-    lanes[asbL] = null;
+  if (resL >= 0) {   // the planned MP lane: empty until the car has room to drive all the way to me, then the car
+    if (d - S.mpRes.from >= reach) { lanes[resL] = laneClear(resL, d - reach, d) ? 'mpcar' : null; S.mpRes = null; }
+    else lanes[resL] = null;
+  }
+  const hard = [asbL, resL].filter((l) => l >= 0);   // the asbestos lane and the MP lane are no way through
+  if (hard.length) {   // so one of the other lanes can be got through
+    if (asbL >= 0) lanes[asbL] = null;
     const pass = (t) => !t || ACT.includes(t) || t === 'hole' || t === 'bunker' || t === 'civ';
-    const others = [0, 1, 2].filter((i) => i !== asbL);
+    const others = [0, 1, 2].filter((i) => !hard.includes(i));
     if (!others.some((i) => pass(lanes[i]))) lanes[pick(others)] = null;
   }
   let maxLen = 1;
@@ -1180,11 +1208,11 @@ function genRow() {
     const o = spawnObs(t, i, d);
     let end = o.len;
     if (t === 'mpcar') {   // drives back toward me, not past the row before; sometimes 2-3 bumper to bumper, like a train
-      o.minD = S.lastEnd + 3; o.v = 9 + rnd() * 5 + lvl * 4; o.go = false; o.lead = null;
+      o.v = 9 + rnd() * 5 + lvl * 4; o.go = false; o.lead = null;
       const n = rnd() < 0.45 + lvl * 0.3 ? 1 + Math.floor(rnd() * 2) : 0;
       for (let k = 1; k <= n && end + 1.2 + OB.mpcar.len < room - 2; k++) {
         const c = spawnObs('mpcar', i, d + end + 1.2);
-        Object.assign(c, { minD: o.minD + k * (OB.mpcar.len + 1.2), v: o.v, go: false, lead: o });
+        Object.assign(c, { v: o.v, go: false, lead: o });
         end += 1.2 + OB.mpcar.len;
       }
     }
@@ -1219,8 +1247,8 @@ function genRow() {
   });
   // now and then a row of roofs in the next lane too, to hop across to
   for (const [i, chainEnd] of chains) {
-    const nb = pick([i - 1, i + 1].filter((l) => l >= 0 && l <= 2 && l !== asbL && !chains.some((c) => c[0] === l) && lanes[l] !== 'mpcar'));
-    if (nb === undefined || lanes[3 - i - nb] || 3 - i - nb === asbL || rnd() > 0.45) continue;   // only while the third lane stays open
+    const nb = pick([i - 1, i + 1].filter((l) => l >= 0 && l <= 2 && l !== asbL && l !== resL && !chains.some((c) => c[0] === l) && lanes[l] !== 'mpcar'));
+    if (nb === undefined || lanes[3 - i - nb] || hard.includes(3 - i - nb) || rnd() > 0.45) continue;   // only while the third lane stays open
     let p = d + 10;
     const row = [];
     while (true) {
@@ -1431,14 +1459,14 @@ function resetWorld(keepZones) {   // a fresh road from metre 0 (props too); a n
   for (const p of PROPS) give(p.kind, p.g);
   PROPS = []; SEGS = [];
   addSeg();
-  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, roadD: -40, gateD: ZONE_LEN, asb: null, zone: zoneOf(0), seg: SEGS[0], turnOK: false, turns: 0, viewH: 0, lean: 0, heroTurn: 0 });
+  Object.assign(S, { dist: 0, propD: [-30, -30], fenceD: -36, lampD: -48, roadD: -40, gateD: ZONE_LEN, asb: null, mpRes: null, zone: zoneOf(0), seg: SEGS[0], turnOK: false, turns: 0, viewH: 0, lean: 0, heroTurn: 0 });
   S.aoff.set(0, 0, 0);
   applyTheme(-1);
 }
 function resetRun() {
   resetWorld();
   Object.assign(S, { t: 0, score: 0, coins: 0, lane: 1, prevLane: 1, x: 0, y: 0, vy: 0, air: false, drop: false, slide: 0, inv: 0,
-    chaseUntil: 3, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0 }, genD: 30, lastEnd: 0, nextPow: 250, shake: 0, hinted: {}, pitFall: false });
+    chaseUntil: 3, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0, chute: 0 }, genD: 30, lastEnd: 0, nextPow: 250, shake: 0, hinted: {}, pitFall: false, high: false, chuteOn: false });
 }
 function start() {
   const a = audio();
@@ -1452,7 +1480,7 @@ function start() {
 function pause() { if (S.state !== 'play' || S.paused) return; S.paused = true; show('pause'); }
 window.SR_PAUSE = pause;   // Shalishoot calls it when the player leaves the game's frame
 function resume() { S.paused = false; show(''); last = performance.now(); }
-function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false }); show('menu'); bestLine(); }
+function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false, high: false, chuteOn: false }); show('menu'); bestLine(); }
 // ---------- the shop ----------
 let shopI = 0;
 const coinHtml = (n) => '<span class="coin"></span> ' + n;
@@ -1500,6 +1528,7 @@ const CAUGHT_LINES = ['המצ תפס אותך - 7 ימי מחבוש 😬', 'נת
 const END_LINES = {
   wall: ['רצת ישר לתוך הקיר 🧱 - המצ רק היה צריך לאסוף אותך', 'שכחת לפנות! הקיר ניצח', 'בפנייה מחליקים הצידה - הקיר לא זז'],
   pit: ['נפלת לבור 🕳️ - המצ רק הושיט יד', 'קופצים מעל בורות, לא לתוכם!', 'הבור ניצח. המצ צוחק מלמעלה'],
+  sky: ['נפלת מהמטוס בלי מצנח 🪂', 'בלי מצנח לא קופצים ממטוסים!', 'בפעם הבאה - לוקחים מצנח לפני המקפצה'],
   sea: ['נפלת למים 🌊 - חיל הים העביר אותך למצ', 'שכחת לקפוץ - הספינה הפליגה בלי אותך', 'גלים 1, אתה 0'],
   car: ['נכנסת ישר בניידת של המצ 🚓', 'המצ לא היה צריך לרדוף - באת אליו', 'ניידת ממול? עוברים נתיב!'],
 };
@@ -1574,7 +1603,7 @@ addEventListener('keydown', (e) => {
 // ---------- the simulation (fixed steps) ----------
 const NEW_KINDS = { ramp: 1, bunker: 1, pit: 1, barricade: 1, canopy: 1, mpcar: 1, civ: 1, hole: 1, asb: 1, sea: 1, pad: 1 };
 const HINTS = { bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', cont: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! עולים וקופצים ממשאית למשאית', bunker: '⬆ קופצים על הבונקר',
-  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡', asb: '🧱 אסבסט! גבוה מדי - עוברים נתיב', sea: '🌊 מים! קופצים לספינה', ship: '⬆ קופצים מספינה לספינה', pad: '🚀 מקפצה! עפים למטוסים' };
+  pit: '⬆ בור! קופצים מעליו', barricade: '⬆ שקי חול לרוחב - קופצים', canopy: '⬇ רשת לרוחב - מתכופפים', mpcar: '🚓 ניידת מצ ממול! ⬅ ➡', civ: '🚗 פקק! ⬅ ➡ או ⬆ על הגג', hole: '⬆ בור בנתיב - קופצים או ⬅ ➡', asb: '🧱 אסבסט! גבוה מדי - עוברים נתיב', sea: '🌊 מים! קופצים לספינה', ship: '⬆ קופצים מספינה לספינה', pad: '🚀 מקפצה למטוסים! בלי 🪂 מצנח אסור ליפול' };
 function stumble() {
   if (S.t < S.chaseUntil) return caught();
   S.chaseUntil = S.t + 7; S.shake = 0.35; S.inv = 0.4;
@@ -1639,9 +1668,20 @@ function step(dt) {
   S.x += (LX[S.lane] - S.x) * damp(16, dt);
   const G = S.pitFall ? -6 : groundAt(S.seg, S.dist, S.x, S.y, S.air ? UP_AIR : UP_RUN);   // the road (0), the roof I am on, or a pit
   if (!S.air && S.y > G + 0.05) { S.air = true; S.vy = 0; }   // ran off the end of a roof
+  let fellSky = false;
   if (S.air) {
-    S.vy -= GRAV * (S.drop ? 2.4 : 1) * dt; S.y += S.vy * dt;
-    if (S.vy <= 0 && S.y <= G) { S.y = G; S.air = false; S.vy = 0; SFX.land(); if (S.drop) { S.drop = false; S.slide = SLIDE_T; SFX.slide(); } }
+    if (S.y > 6) S.high = true;   // up with the planes
+    if (S.high && !S.chuteOn && S.vy < 0 && S.y < 6.4 && G < 3 && S.pw.chute > 0 && S.state === 'play') {   // missed the planes: the parachute opens
+      S.chuteOn = true; S.pw.chute = 0; S.drop = false; toast('🪂 המצנח נפתח!', 1.4); SFX.power();
+    }
+    S.vy -= GRAV * (S.drop ? 2.4 : 1) * dt;
+    if (S.chuteOn) S.vy = Math.max(S.vy, -6);
+    S.y += S.vy * dt;
+    if (S.vy <= 0 && S.y <= G) {
+      if (S.high && G < 3 && !S.chuteOn) fellSky = true;   // hit the ground from the planes with no parachute
+      S.y = G; S.air = false; S.vy = 0; S.high = false; S.chuteOn = false; SFX.land();
+      if (S.drop) { S.drop = false; S.slide = SLIDE_T; SFX.slide(); }
+    }
   } else S.y = G;
   S.gnd = G;
   if (S.state === 'play' && !S.air && S.y < 0.3) for (const o of OBS) {   // a launch pad: up to the planes
@@ -1652,14 +1692,15 @@ function step(dt) {
   if (S.slide > 0) S.slide -= dt;
   if (S.inv > 0) S.inv -= dt;
   if (S.state !== 'play') return;
+  if (fellSky && !window.SR_GOD) return caught('sky');
   if (S.y < -0.6) {   // fell into a pit
     if (S.pw.shield > 0 || window.SR_GOD) { if (S.pw.shield > 0) { S.pw.shield = 0; toast('🩹 הגימלים הצילו אותך!'); } S.y = 0.4; S.vy = JUMP_V; S.air = true; }
     else return caught(PITK === 'sea' ? 'sea' : 'pit');
   }
-  for (const k in S.pw) if (S.pw[k] > 0) S.pw[k] -= dt;
+  for (const k in S.pw) if (S.pw[k] > 0 && k !== 'chute') S.pw[k] -= dt;
   for (const o of OBS) if (o.kind === 'mpcar' && !o.dead) {   // MP cars drive at me once I am near
     if (!o.go && o.seg === S.seg && (o.lead ? o.lead.go : o.d - S.dist < clamp(S.spd * 3, 80, 150))) { o.go = true; if (!o.lead) SFX.siren(); }
-    if (o.go && o.d > o.minD) { o.d = Math.max(o.minD, o.d - o.v * dt); place(o.g, o.seg, o.d, o.x); }
+    if (o.go) { o.d -= o.v * dt; place(o.g, o.seg, o.d, o.x); }   // keeps driving, past me and away
   }
   // obstacles (only those on my segment can touch me)
   const h = S.slide > 0 ? SLIDE_H : PH;
@@ -1712,6 +1753,22 @@ function recycle() {
 // ---------- drawing ----------
 const camPos = new THREE.Vector3(5, 2.6, -6), camLook = new THREE.Vector3(0, 1.2, 0), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
 const anchor = new THREE.Vector3();
+const chuteG = (() => {
+  const g = new THREE.Group();
+  const cols = [0xff7a1a, 0xf4f4f4];
+  for (let i = 0; i < 8; i++) {
+    const p = add(g, new THREE.SphereGeometry(1.9, 4, 4, (i * Math.PI) / 4, Math.PI / 4, 0, Math.PI / 2.4), new THREE.MeshLambertMaterial({ color: cols[i % 2], side: THREE.DoubleSide }), 0, 0, 0);
+    p.scale.y = 0.6;
+  }
+  const lm = new THREE.LineBasicMaterial({ color: 0x333333 });
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4, r = 1.75;
+    g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(a) * r, 0.25, Math.sin(a) * r), new THREE.Vector3(0, -2.2, 0)]), lm));
+  }
+  g.visible = false;
+  scene.add(g);
+  return g;
+})();
 function placeMan(m, seg, d, x, y, rot, gnd) {
   gnd = gnd || 0;
   pt(seg, d, x, m.root.position); m.root.position.y = y;
@@ -1752,6 +1809,8 @@ function draw(dt) {
   S.heroTurn += ((S.state === 'caught' || S.state === 'over' ? Math.PI : 0) - S.heroTurn) * damp(5, dt);
   const shadowG = groundAt(S.seg, S.dist, S.x, S.y + 0.01, 0);
   placeMan(hero, S.seg, S.dist, S.x, S.y, S.lean + S.heroTurn, shadowG);
+  chuteG.visible = !!S.chuteOn;
+  if (S.chuteOn) { chuteG.position.copy(hero.position); chuteG.position.y += 4.2; chuteG.rotation.y = hero.rotation.y; }
   S.camY += (shadowG - S.camY) * damp(5, dt);
   if (S.inv > 0 && S.state === 'play') hero.root.visible = Math.floor(tt * 14) % 2 === 0; else hero.root.visible = true;
   // the military police: right behind when chasing, far back otherwise (round the last corner too)

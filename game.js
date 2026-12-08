@@ -22,9 +22,9 @@ const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.75;         // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 4;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 5;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
-const speedAt = (t) => 13 + 17 * (1 - Math.exp(-t / 120));   // 13 m/s, 20 after a minute, 24 after two, max 30
+const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('soldierrun.' + k); return v === null ? d : v; } catch (e) { return d; } },
@@ -225,9 +225,44 @@ function makeMan(o) {
   box(body, 0.32, 0.34, 0.31, o.skin, 0, 1.76, 0);
   box(body, 0.05, 0.05, 0.02, 0x1a1a1a, -0.08, 1.8, -0.16);
   box(body, 0.05, 0.05, 0.02, 0x1a1a1a, 0.08, 1.8, -0.16);
-  const helmet = add(body, new THREE.SphereGeometry(0.235, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(o.helmet), 0, 1.88, 0);
-  helmet.scale.set(1, 0.9, 1.08);
-  box(body, 0.5, 0.03, 0.52, o.helmet, 0, 1.885, 0);
+  const hat = o.hat || 'helmet';
+  if (o.hair) {   // a ponytail out of the back of the head
+    box(body, 0.33, 0.22, 0.06, o.hair, 0, 1.82, 0.16);
+    box(body, 0.12, 0.34, 0.1, o.hair, 0, 1.62, 0.21).rotation.x = -0.25;
+  }
+  if (hat === 'helmet') {
+    const helmet = add(body, new THREE.SphereGeometry(0.235, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(o.helmet), 0, 1.88, 0);
+    helmet.scale.set(1, 0.9, 1.08);
+    box(body, 0.5, 0.03, 0.52, o.helmet, 0, 1.885, 0);
+  } else if (hat === 'beret') {
+    box(body, 0.33, 0.06, 0.32, o.hairTop || 0x2a1d14, 0, 1.94, 0);
+    const b = add(body, new THREE.SphereGeometry(0.24, 12, 6), mat(o.beret), -0.03, 1.97, 0.01);
+    b.scale.set(1.1, 0.3, 1.1); b.rotation.z = 0.2;
+    box(body, 0.07, 0.08, 0.02, 0xe0c050, 0.1, 1.96, -0.18);
+  } else if (hat === 'chef') {
+    add(body, new THREE.CylinderGeometry(0.19, 0.17, 0.3, 12), mat(0xf6f6f6), 0, 2.06, 0);
+    add(body, new THREE.SphereGeometry(0.25, 12, 6), mat(0xffffff), 0, 2.24, 0).scale.set(1, 0.6, 1);
+  } else if (hat === 'cap') {
+    add(body, new THREE.CylinderGeometry(0.2, 0.18, 0.1, 12), mat(o.capC), 0, 1.97, 0);
+    add(body, new THREE.CylinderGeometry(0.26, 0.21, 0.07, 14), mat(o.capC), 0, 2.05, 0);
+    add(body, new THREE.CylinderGeometry(0.205, 0.205, 0.035, 12), mat(0xe0b840), 0, 1.955, 0);
+    box(body, 0.28, 0.03, 0.15, 0x1a1a1a, 0, 1.94, -0.2);
+  } else if (hat === 'beanie') {
+    add(body, new THREE.SphereGeometry(0.21, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(o.beanie), 0, 1.9, 0).scale.set(1, 1, 1.05);
+  } else if (hat === 'hair') {
+    box(body, 0.34, 0.1, 0.33, o.hairTop, 0, 1.96, 0);
+    box(body, 0.34, 0.16, 0.06, o.hairTop, 0, 1.86, 0.15);
+  }
+  if (o.glasses) box(body, 0.3, 0.07, 0.02, o.glasses, 0, 1.8, -0.166);
+  if (o.apron) box(body, 0.48, 0.72, 0.02, 0xf4f4f4, 0, 1.12, -0.18);
+  if (o.stars) for (const s of [-1, 1]) box(body, 0.13, 0.03, 0.13, 0xe8c040, s * 0.26, 1.595, -0.02);
+  if (o.hold === 'mug') {
+    add(arms[1], new THREE.CylinderGeometry(0.075, 0.065, 0.14, 10), mat(0xf4f4f4), 0, -0.74, -0.06);
+    box(arms[1], 0.02, 0.07, 0.05, 0xf4f4f4, 0.08, -0.74, -0.06);
+  } else if (o.hold === 'ladle') {
+    box(arms[1], 0.04, 0.55, 0.04, 0xc8c8c8, 0, -0.62, -0.14).rotation.x = -0.5;
+    add(arms[1], new THREE.SphereGeometry(0.09, 8, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat(0xc8c8c8), 0, -0.84, -0.3);
+  }
   if (o.pack) {
     box(body, 0.46, 0.56, 0.24, o.pack, 0, 1.3, 0.28);
     box(body, 0.4, 0.14, 0.2, o.packTop, 0, 1.63, 0.27);
@@ -273,8 +308,31 @@ function pose(m, st, dt, rate) {
     m.body.position.y = Math.sin(m.ph) * 0.015;
   }
 }
-const hero = makeMan({ shirt: 0x5f6b3c, pants: 0x55613a, boot: 0x2b2117, belt: 0x3a3424, skin: 0xd9a77c, helmet: 0x4e5a30, pack: 0x4a5530, packTop: 0x3d4628 });
+// characters: bought with the coins of all runs (the wallet), chosen in the shop
+const BASE = { shirt: 0x5f6b3c, pants: 0x55613a, boot: 0x2b2117, belt: 0x3a3424, skin: 0xd9a77c, helmet: 0x4e5a30, pack: 0x4a5530, packTop: 0x3d4628 };
+const CHARS = [
+  { id: 'tiron', n: 'הטירון', d: 'קסדה, תרמיל ורובה. יוצא לדרך', p: 0, o: {} },
+  { id: 'jobnik', n: "הג'ובניק", d: 'קפה ביד ומשקפיים. לא רגיל לרוץ', p: 300, o: { hat: 'hair', hairTop: 0x2a1d14, glasses: 0x202020, hold: 'mug', pack: 0, shirt: 0x6c7846 } },
+  { id: 'golani', n: "הגולנצ'יק", d: 'כומתה חומה, לב של אריה', p: 700, o: { hat: 'beret', beret: 0x6b4526 } },
+  { id: 'tzanhan', n: 'הצנחן', d: 'כומתה אדומה ונעליים אדומות', p: 1200, o: { hat: 'beret', beret: 0x8e1d2c, boot: 0x8a3e22, glasses: 0x111111 } },
+  { id: 'givati', n: 'הגבעתית', d: 'כומתה סגולה וקוקו שמתנפנף', p: 1800, o: { hat: 'beret', beret: 0x6a2a80, hair: 0x3a2416, hairTop: 0x3a2416, skin: 0xe2b48c } },
+  { id: 'tabah', n: 'הטבח', d: 'בורח עם המצקת. השקשוקה תחכה', p: 2500, o: { hat: 'chef', shirt: 0xf0f0f0, apron: true, hold: 'ladle', pack: 0, belt: 0xcfcfcf } },
+  { id: 'shiryon', n: 'השריונר', d: 'כומתה שחורה וסרבל של טנקיסט', p: 3500, o: { hat: 'beret', beret: 0x161616, shirt: 0x484d34, pants: 0x484d34, belt: 0x2a2a20, pack: 0 } },
+  { id: 'komando', n: 'הקומנדו', d: 'כולו שחור. המצ לא רואה אותו בלילה', p: 5000, o: { hat: 'beanie', beanie: 0x141414, shirt: 0x202427, pants: 0x202427, belt: 0x101010, boot: 0x0e0e0e, glasses: 0x0a0a0a, pack: 0x1a1a1a, packTop: 0x111111 } },
+  { id: 'ramatkal', n: 'הרמטכ"ל', d: 'כובע מצחייה ודרגות זהב. גם הוא בורח', p: 9000, o: { hat: 'cap', capC: 0x55613a, stars: true, shirt: 0x7c8659, pants: 0x5d6840, belt: 0x2b2b2b, pack: 0 } },
+];
+const charOf = (id) => CHARS.find((c) => c.id === id) || CHARS[0];
+const OWN = new Set(LS.get('own', 'tiron').split(','));
+let wallet = +LS.get('wallet', 0) || 0, myChar = OWN.has(LS.get('char', 'tiron')) ? LS.get('char', 'tiron') : 'tiron';
+let hero = makeMan(Object.assign({}, BASE, charOf(myChar).o)), heroId = myChar;
 world.add(hero.root, hero.shadow);
+function setHero(id) {
+  if (id === heroId) return;
+  const ph = hero.ph;
+  world.remove(hero.root, hero.shadow);
+  hero = makeMan(Object.assign({}, BASE, charOf(id).o)); hero.ph = ph; heroId = id;
+  world.add(hero.root, hero.shadow);
+}
 const mps = [0, 1].map((i) => {
   const m = makeMan({ shirt: 0x6b7048, pants: 0x5c6040, boot: 0x1c1c1c, belt: 0x1c1c1c, skin: i ? 0xc68f65 : 0xe0b48e, helmet: 0xf3f3f3, vest: true });
   world.add(m.root, m.shadow);
@@ -535,7 +593,7 @@ const S = {
   chaseUntil: -1, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0 },
   genD: 0, lastEnd: 0, nextPow: 0, propD: [0, 0], fenceD: 0, lampD: 0, roadD: 0, zone: 0, shake: 0,
   seg: null, turnOK: false, turns: 0, viewH: 0, aoff: new THREE.Vector3(), lean: 0, heroTurn: 0,
-  camY: 0, gnd: 0,
+  camY: 0, gnd: 0, shop: false,
   tut: LS.get('tut', '') !== 'done', hinted: {},
 };
 let OBS = [], PROPS = [], COINS = [], POWS = [];
@@ -783,7 +841,7 @@ function drawHud() {
 }
 
 // ---------- screens ----------
-const SCREENS = ['menu', 'pause', 'over', 'ranks'];
+const SCREENS = ['menu', 'pause', 'over', 'ranks', 'shop'];
 function show(id) { for (const s of SCREENS) $(s).hidden = s !== id; $('hud').hidden = !(id === '' || id === 'pause'); $('pows').hidden = $('hud').hidden; }
 function bestLine() { const b = +LS.get('best', 0); $('bestLine').textContent = b ? '🏆 השיא שלך: ' + b : ''; }
 $('name').value = LS.get('name', '');
@@ -816,7 +874,42 @@ function start() {
 function pause() { if (S.state !== 'play' || S.paused) return; S.paused = true; show('pause'); }
 window.SR_PAUSE = pause;   // Shalishoot calls it when the player leaves the game's frame
 function resume() { S.paused = false; show(''); last = performance.now(); }
-function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0 }); show('menu'); bestLine(); }
+function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0 }); show('menu'); bestLine(); }
+// ---------- the shop ----------
+let shopI = 0;
+const coinHtml = (n) => '<span class="coin"></span> ' + n;
+function walletLine() { $('shopBtnN').innerHTML = coinHtml(wallet); }
+function shopShow() {
+  const c = CHARS[shopI], own = OWN.has(c.id);
+  setHero(c.id);
+  $('shName').textContent = c.n;
+  $('shDesc').textContent = c.d;
+  $('shWallet').innerHTML = coinHtml(wallet);
+  $('shIdx').textContent = (shopI + 1) + ' / ' + CHARS.length;
+  const b = $('shAct');
+  b.classList.toggle('dim', !own && wallet < c.p);
+  b.classList.toggle('chosen', own && myChar === c.id);
+  if (own) b.innerHTML = myChar === c.id ? '✅ נבחר' : '👆 בוחרים בו';
+  else if (wallet >= c.p) b.innerHTML = 'קונים · ' + coinHtml(c.p);
+  else b.innerHTML = '🔒 ' + coinHtml(c.p) + '<small>חסרים עוד ' + (c.p - wallet) + '</small>';
+}
+function shopOpen() { S.shop = true; shopI = Math.max(0, CHARS.findIndex((c) => c.id === myChar)); show('shop'); shopShow(); }
+function shopAct() {
+  const c = CHARS[shopI];
+  if (OWN.has(c.id)) { myChar = c.id; LS.set('char', c.id); SFX.lane(); }
+  else if (wallet >= c.p) {
+    wallet -= c.p; LS.set('wallet', wallet);
+    OWN.add(c.id); LS.set('own', [...OWN].join(','));
+    myChar = c.id; LS.set('char', c.id);
+    SFX.power(); toast('🎉 ' + c.n + ' שלך!', 1.8);
+  } else { SFX.bump(); return; }
+  shopShow();
+}
+$('shopBtn').onclick = shopOpen;
+$('shPrev').onclick = () => { shopI = (shopI + CHARS.length - 1) % CHARS.length; shopShow(); };
+$('shNext').onclick = () => { shopI = (shopI + 1) % CHARS.length; shopShow(); };
+$('shAct').onclick = shopAct;
+$('shBack').onclick = () => { S.shop = false; setHero(myChar); walletLine(); show('menu'); };
 $('playBtn').onclick = start;
 $('againBtn').onclick = start;
 $('pauseBtn').onclick = (e) => { e.stopPropagation(); pause(); };
@@ -848,6 +941,9 @@ function finish() {
   $('overMeters').textContent = '🏃 ' + Math.floor(S.dist) + ' מ׳';
   $('overRec').hidden = !(rec && score > 0);
   $('overBest').textContent = rec ? '' : 'השיא שלך: ' + best;
+  wallet += S.coins; LS.set('wallet', wallet); walletLine();
+  const canBuy = CHARS.some((c) => !OWN.has(c.id) && c.p <= wallet);
+  $('overWallet').innerHTML = 'בארנק: ' + coinHtml(wallet) + (canBuy ? '<br>🎖️ יש לך מספיק לדמות חדשה!' : '');
   show('over');
   const su = SHAL && typeof SHAL.shalU === 'function' ? SHAL.shalU() : '';
   const row = { s: score, c: S.coins, m: Math.floor(S.dist), t: S.turns, n: myName() };
@@ -1070,6 +1166,9 @@ function draw(dt) {
   // camera (in the view, where the road runs toward -z)
   if (S.state === 'icon') {
     wantPos.set(1.5, 2.1, -3.1); wantLook.set(0.1, 1.45, 1.0);
+  } else if (S.state === 'menu' && S.shop) {
+    const a = Math.sin(tt * 0.4) * 0.35;
+    wantPos.set(2.6 * Math.sin(a), 1.75, -3.6 * Math.cos(a)); wantLook.set(0, 0.55, 0);
   } else if (S.state === 'menu') {
     const a = Math.sin(tt * 0.25) * 0.5;
     wantPos.set(3.8 * Math.cos(a) + 0.5, 2.3, -5.6 - Math.sin(a) * 1.5); wantLook.set(0, 1.35, 1.2);
@@ -1116,7 +1215,7 @@ if (/[?&]icon(=|&|$)/.test(location.search)) {   // ?icon: a still picture for t
   document.body.classList.add('iconmode'); S.state = 'icon';
 }
 S.zone = zoneOf(0); applyTheme(-1);
-show('menu'); bestLine();
+show('menu'); bestLine(); walletLine();
 $('ver').textContent = 'v' + GAME_V;
 requestAnimationFrame(frame);
 
@@ -1221,4 +1320,4 @@ function warp(d) {   // tests: jump to metre d on a fresh straight stretch
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { S, act, start, warp, spawn: spawnObs, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };
+window.SR = { S, act, start, warp, spawn: spawnObs, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };

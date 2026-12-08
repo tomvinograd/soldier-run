@@ -26,6 +26,19 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--gold); }
 .screen > * { width: 100%; max-width: 380px; flex-shrink: 0; }
 .screen.dark { background: rgba(18, 22, 12, .88); justify-content: safe center; }
 #menu { justify-content: flex-end; background: linear-gradient(to bottom, rgba(18,22,12,.55) 0%, rgba(18,22,12,0) 30%, rgba(18,22,12,0) 45%, rgba(18,22,12,.9) 75%); }
+#shop { justify-content: flex-end; background: linear-gradient(to bottom, rgba(18,22,12,.6) 0%, rgba(18,22,12,0) 22%, rgba(18,22,12,0) 50%, rgba(18,22,12,.92) 78%); }
+#shop .top { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
+.wal { font-weight: 900; color: var(--gold); white-space: nowrap; }
+.wal .coin, #shAct .coin, #overWallet .coin { width: 15px; height: 15px; vertical-align: -2px; }
+.big2 { font-size: 22px; text-shadow: 0 2px 3px #000; margin-top: 4px; }
+.shname { font-size: 30px; font-weight: 900; color: var(--fg); text-shadow: 0 3px 4px #000; }
+.shdesc { min-height: 1.4em; color: var(--fg); text-shadow: 0 2px 3px #000; }
+.shrow { align-items: stretch; }
+.shrow > button:not(.big) { flex: 0 0 58px; font-size: 22px; }
+#shAct { font-size: 21px; line-height: 1.15; }
+#shAct small { display: block; font-size: 13px; font-weight: 700; opacity: .85; }
+#shAct.dim { background: #4b4b40; border-color: #77776a; box-shadow: 0 4px 0 #2a2a22; }
+#shAct.chosen { background: #3d7a32; border-color: #9be38a; box-shadow: 0 4px 0 #1f4418; }
 #menu .top { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
 h1 { font-size: 44px; font-weight: 900; color: var(--gold); text-shadow: 0 3px 0 #5a3a08, 0 0 18px rgba(0,0,0,.6); line-height: 1.05; }
 h2 { font-size: 30px; font-weight: 900; color: var(--gold); text-shadow: 0 3px 0 #5a3a08; }
@@ -91,8 +104,17 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
   <div class="ver" id="ver"></div>
   <input type="text" id="name" maxlength="12" placeholder="השם שלך (לטבלת השיאים)" autocomplete="off">
   <button class="big" id="playBtn">🏃 רוצו!</button>
-  <button id="boardBtn">🏆 טבלת שיאים</button>
+  <div class="row"><button id="shopBtn">🎖️ דמויות <span id="shopBtnN" class="wal"></span></button><button id="boardBtn">🏆 שיאים</button></div>
   <div class="help"><b>⬅ ➡</b> נתיב · <b>⬆</b> קפיצה · <b>⬇</b> התכופפות<br>רמפות מעלות לגגות המשאיות · על בונקר קופצים<br>נתקלתם? המצ מתקרב. פעמיים - נתפסתם!</div>
+</section>
+
+<section class="screen" id="shop" hidden>
+  <div class="top"><h2>🎖️ דמויות</h2><div class="wal big2" id="shWallet"></div></div>
+  <div class="shname" id="shName"></div>
+  <div class="note shdesc" id="shDesc"></div>
+  <div class="row shrow"><button id="shPrev" aria-label="הקודם">▶</button><button class="big" id="shAct"></button><button id="shNext" aria-label="הבא">◀</button></div>
+  <div class="note" id="shIdx"></div>
+  <button id="shBack">חזרה</button>
 </section>
 
 <section class="screen dark" id="pause" hidden>
@@ -108,6 +130,7 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
   <div class="stats"><span id="overCoins"></span><span id="overMeters"></span></div>
   <div class="rec" id="overRec" hidden>🏆 שיא חדש!</div>
   <div class="note" id="overBest"></div>
+  <div class="note" id="overWallet"></div>
   <button class="big" id="againBtn">🔁 עוד ריצה</button>
   <div class="row"><button id="overBoardBtn">🏆 טבלה</button><button id="overMenuBtn">🏠 תפריט</button></div>
 </section>
@@ -134,6 +157,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script type="module" src="game.js?v=4"></script>
+<script type="module" src="game.js?v=5"></script>
 </body>
 </html>

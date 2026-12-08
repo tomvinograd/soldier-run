@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 24;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 25;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -254,11 +254,16 @@ const iconTex = {
   }),
   x2: canvasTex(128, 128, (g) => { g.fillStyle = '#1f6f3a'; g.fillRect(0, 0, 128, 128); heText(g, 'x2', 64, 68, '900 70px Arial', '#ffe14a'); }),
 };
+// Tom's icon sheet (8 Dec, tests/cut_run_icons.py -> ui/*.webp): bubbles for the power-ups in the world
+const BUBBLE = {};
+for (const k of ['magnet', 'shield', 'x2', 'chute']) new THREE.TextureLoader().load(`ui/p-${k}.webp?v=${GAME_V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; BUBBLE[k] = t; });
+const ICON = (n, c = 'ic') => `<img class="${c}" src="ui/${n}.webp?v=${GAME_V}" alt="">`;
+for (const n of ['siren', 'medal', 'snd-off', 'p-magnet', 'p-shield', 'p-x2', 'p-chute']) new Image().src = `ui/${n}.webp?v=${GAME_V}`;   // ready before they show
 const POWER = {
-  magnet: { n: '🧲 מגנט', t: 10 },
-  shield: { n: '🩹 גימלים', t: 25 },
-  x2: { n: '✖2 נקודות', t: 12 },
-  chute: { n: '🪂 מצנח', t: 1 },   // kept until I fall from a plane (air force base only)
+  magnet: { n: 'מגנט', t: 10 },
+  shield: { n: 'גימלים', t: 25 },
+  x2: { n: 'נקודות x2', t: 12 },
+  chute: { n: 'מצנח', t: 1 },   // kept until I fall from a plane (air force base only)
 };
 
 // ---------- ground (follows the view, its pattern stays put) and far hills ----------
@@ -1133,10 +1138,14 @@ function spawnPow(lane, d, type) {
     const gg = new THREE.Group();
     const b = add(gg, boxG(0.7, 0.7, 0.7), new THREE.MeshBasicMaterial({ map: iconTex.magnet }), 0, 0, 0);
     const ring = add(gg, new THREE.TorusGeometry(0.62, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffe14a }), 0, 0, 0);
-    gg.userData = { b, ring };
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); sp.scale.set(1.35, 1.35, 1); sp.visible = false; gg.add(sp);
+    gg.userData = { b, ring, sp };
     return gg;
   });
   g.userData.b.material.map = iconTex[type]; g.userData.b.material.needsUpdate = true;
+  const bt = BUBBLE[type], ud = g.userData;   // Tom's bubble icon when it has loaded, else the drawn box
+  ud.sp.visible = !!bt; ud.b.visible = ud.ring.visible = !bt;
+  if (bt) { ud.sp.material.map = bt; ud.sp.material.needsUpdate = true; }
   const seg = segAt(d);
   place(g, seg, d, LX[lane]);
   POWS.push({ g, type, d, p: g.position.clone(), got: false });
@@ -1535,7 +1544,7 @@ const SFX = {
   crash: () => { noise(0.5, 0.5, 300); tone(110, 0.5, 'sawtooth', 0.12, 0.4); },
   power: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.14, 'square', 0.04, 0, i * 0.07)),
 };
-function setMute(m) { muted = m; LS.set('mute', m ? '1' : '0'); $('muteBtn').textContent = m ? '🔇' : '🔊'; }
+function setMute(m) { muted = m; LS.set('mute', m ? '1' : '0'); $('muteBtn').innerHTML = ICON(m ? 'snd-off' : 'snd-on', 'bic'); }
 setMute(muted);
 $('muteBtn').onclick = (e) => { e.stopPropagation(); setMute(!muted); };
 
@@ -1555,7 +1564,7 @@ function drawHud() {
   if (S.coins !== HUD.coins) { HUD.coins = S.coins; $('coinN').textContent = S.coins; }
   const act = Object.keys(POWER).filter((k) => S.pw[k] > 0);
   const sig = act.join(',');
-  if (sig !== HUD.pows) { HUD.pows = sig; $('pows').innerHTML = act.map((k) => `<div class="pow" data-k="${k}">${POWER[k].n}<i></i></div>`).join(''); }
+  if (sig !== HUD.pows) { HUD.pows = sig; $('pows').innerHTML = act.map((k) => `<div class="pow" data-k="${k}">${ICON('p-' + (k), 'pic')}<span>${POWER[k].n}<i></i></span></div>`).join(''); }
   for (const el of $('pows').children) el.querySelector('i').style.width = clamp((100 * S.pw[el.dataset.k]) / POWER[el.dataset.k].t, 0, 100) + '%';
 }
 
@@ -1669,7 +1678,7 @@ function finish() {
   const score = Math.floor(S.score), best = +LS.get('best', 0), rec = score > best;
   if (rec) LS.set('best', score);
   if (S.tut) { S.tut = false; LS.set('tut', 'done'); }
-  $('overTitle').textContent = '🚨 נתפסת!';
+  $('overTitle').innerHTML = ICON('siren', 'hic') + ' נתפסת!';
   $('overLine').textContent = pick(END_LINES[hitKind] || CAUGHT_LINES);
   $('overScore').textContent = score;
   $('overCoins').innerHTML = '<span class="coin"></span> ' + S.coins;
@@ -1678,7 +1687,7 @@ function finish() {
   $('overBest').textContent = rec ? '' : 'השיא שלך: ' + best;
   wallet += S.coins; LS.set('wallet', wallet); walletLine();
   const canBuy = CHARS.some((c) => !OWN.has(c.id) && c.p <= wallet);
-  $('overWallet').innerHTML = 'בארנק: ' + coinHtml(wallet) + (canBuy ? '<br>🎖️ יש לך מספיק לדמות חדשה!' : '');
+  $('overWallet').innerHTML = 'בארנק: ' + coinHtml(wallet) + (canBuy ? '<br>' + ICON('medal') + ' יש לך מספיק לדמות חדשה!' : '');
   show('over');
   const su = SHAL && typeof SHAL.shalU === 'function' ? SHAL.shalU() : '';
   const row = { s: score, c: S.coins, m: Math.floor(S.dist), t: S.turns, n: myName() };
@@ -1920,7 +1929,7 @@ function draw(dt) {
   hills.position.set(anchor.x, 0, anchor.z);
   const fl = Math.floor(tt * 7) % 2;
   sirenR.color.setHex(fl ? 0xff2222 : 0x3a0808); sirenB.color.setHex(fl ? 0x0c1438 : 0x2a6cff);
-  for (const p of POWS) { p.g.position.y = 1.0 + Math.sin(tt * 3) * 0.15; p.g.userData.b.rotation.y = tt * 2; p.g.userData.ring.rotation.y = -tt * 1.5; }
+  for (const p of POWS) { p.g.position.y = 1.0 + Math.sin(tt * 3) * 0.15; p.g.userData.b.rotation.y = tt * 2; p.g.userData.ring.rotation.y = -tt * 1.5; p.g.userData.sp.material.rotation = Math.sin(tt * 2) * 0.15; }
   let n = 0;
   tmpQ.setFromEuler(tmpE.set(0, tt * 3, 0));
   for (const cn of COINS) {
@@ -2124,4 +2133,4 @@ function warp(d) {   // tests: jump to metre d on a fresh straight stretch
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, gateD: (Math.floor(d / ZONE_LEN) + 1) * ZONE_LEN, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { S, act, start, warp, MODELS, hero: () => hero, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };
+window.SR = { S, act, start, warp, MODELS, pow: spawnPow, caught, hero: () => hero, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };

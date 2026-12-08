@@ -20,8 +20,9 @@ const damp = (k, dt) => 1 - Math.exp(-k * dt);
 const LW = 2.3, LX = [-LW, 0, LW];          // lane centres (x)
 const GRAV = 40, JUMP_V = 13;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
+const UP_RUN = 0.5, UP_AIR = 0.75;         // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 3;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 4;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 17 * (1 - Math.exp(-t / 120));   // 13 m/s, 20 after a minute, 24 after two, max 30
 
@@ -123,6 +124,10 @@ const heText = (g, txt, x, y, font, color) => { g.font = font; g.fillStyle = col
 const asphalt = (g, w, h) => { g.fillStyle = '#5a5b5e'; g.fillRect(0, 0, w, h); speckle(g, w, h, 2600, 70, 45); };
 
 const TX = {
+  tread: canvasTex(64, 64, (g, w, h) => {   // steel ramp: bars across the slope
+    g.fillStyle = '#6a6f57'; g.fillRect(0, 0, w, h); speckle(g, w, h, 160, 80, 40);
+    g.fillStyle = '#8b917a'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 5, h);
+  }, [1, 1]),
   road: canvasTex(256, 256, (g, w, h) => {
     asphalt(g, w, h);
     g.fillStyle = '#ece6cc';
@@ -321,7 +326,7 @@ const OB = {
     n.geometry.computeVertexNormals();
     return g;
   } },
-  truck: { hw: 1.12, len: 9, y0: 0, y1: 3.2, build() {
+  truck: { hw: 1.12, len: 9, y0: 0, y1: 3.2, surf: (o, dd) => (dd < 6.35 ? 3.32 : 2.9), build() {
     const g = new THREE.Group();
     const O = 0x5b6b3a, T = 0x6f7a4a;
     box(g, 2.0, 0.45, 8.8, 0x2a2a22, 0, 0.75, -4.4);
@@ -337,8 +342,46 @@ const OB = {
     for (const z of [-1.0, -2.2, -7.5]) for (const s of [-1, 1]) add(g, wg, mat(0x1b1b1b), s * 1.0, 0.52, z).rotation.z = Math.PI / 2;
     return g;
   } },
+  // a ramp up to a truck or caravan roof: one wedge, stretched up to the roof (o.top)
+  ramp: { hw: 1.1, len: 8, y0: 0, y1: 3.3, surf: (o, dd) => o.top * dd / 8, build() {
+    const g = new THREE.Group();
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(8, 0); sh.lineTo(8, 1); sh.lineTo(0, 0);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 2.1, bevelEnabled: false });
+    geo.rotateY(Math.PI / 2); geo.translate(-1.05, 0, 0);
+    add(g, geo, [mat(0x55593f), new THREE.MeshLambertMaterial({ map: TX.tread, flatShading: true })]);
+    for (const s of [-1, 1]) box(g, 0.1, 0.012, 8, 0xf2c230, s * 1.0, 0.004, -4);
+    box(g, 2.1, 0.012, 0.25, 0xf2c230, 0, 0.004, -0.13);
+    return g;
+  } },
+  // a low concrete bunker: jump onto its roof and run along it
+  bunker: { hw: 1.12, len: 8, y0: 0, y1: 1.55, surf: () => 1.55, build() {
+    const g = new THREE.Group();
+    box(g, 2.2, 1.43, 8, 0xa8a390, 0, 0.715, -4);
+    box(g, 2.3, 0.14, 8.1, 0x8e8a7a, 0, 1.48, -4.02);
+    box(g, 2.22, 0.22, 7.96, 0x7d7967, 0, 0.11, -4);
+    box(g, 1.3, 0.17, 0.06, 0x1d1d1d, 0, 1.0, 0.01);
+    for (const s of [-1, 1]) for (const z of [-2.2, -5.6]) box(g, 0.05, 0.17, 1.1, 0x1d1d1d, s * 1.1, 1.0, z);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) box(g, 0.5, 0.26, 0.4, [0xb59b6a, 0xa88d5c][i % 2], s * 0.78, 0.13 + i * 0.26, 0.35);
+    box(g, 0.05, 1.5, 0.05, 0x333333, 1.0, 2.3, -7.6);
+    return g;
+  } },
+  // an army caravan: go round it, or up a ramp onto its roof
+  caravan: { hw: 1.12, len: 7, y0: 0, y1: 2.75, surf: () => 2.75, build() {
+    const g = new THREE.Group();
+    box(g, 2.2, 2.4, 7, 0xd9cdab, 0, 1.45, -3.5);
+    box(g, 2.3, 0.15, 7.1, 0x9b9278, 0, 2.675, -3.5);
+    box(g, 2.21, 0.1, 6.98, 0x8a8068, 0, 0.32, -3.5);
+    for (const z of [-0.5, -3.5, -6.5]) for (const s of [-1, 1]) box(g, 0.22, 0.26, 0.22, 0x55554f, s * 0.9, 0.13, z);
+    box(g, 0.8, 1.75, 0.05, 0x7a5a3a, -0.48, 1.3, 0.02);
+    box(g, 0.08, 0.08, 0.06, 0xd8c060, -0.2, 1.2, 0.05);
+    box(g, 0.62, 0.5, 0.05, 0x2b3a4d, 0.55, 1.75, 0.02);
+    for (const s of [-1, 1]) for (const z of [-1.8, -5.2]) box(g, 0.05, 0.6, 1.1, 0x2b3a4d, s * 1.105, 1.75, z);
+    box(g, 0.5, 0.35, 0.5, 0xcfcfcf, 0.55, 2.4, -0.3);
+    return g;
+  } },
 };
 const ACT = ['bags', 'wire', 'boom', 'net'];
+const BIG = { truck: 1, caravan: 1 };   // block the lane: change lane, or take a ramp onto the roof
 
 const roadGeo = new THREE.PlaneGeometry(8.1, 10); roadGeo.rotateX(-Math.PI / 2); roadGeo.translate(0, 0, -5);
 const PROP = {
@@ -492,6 +535,7 @@ const S = {
   chaseUntil: -1, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0 },
   genD: 0, lastEnd: 0, nextPow: 0, propD: [0, 0], fenceD: 0, lampD: 0, roadD: 0, zone: 0, shake: 0,
   seg: null, turnOK: false, turns: 0, viewH: 0, aoff: new THREE.Vector3(), lean: 0, heroTurn: 0,
+  camY: 0, gnd: 0,
   tut: LS.get('tut', '') !== 'done', hinted: {},
 };
 let OBS = [], PROPS = [], COINS = [], POWS = [];
@@ -502,11 +546,12 @@ function clearTrack() {
   OBS = []; POWS = []; COINS = [];
 }
 
-function spawnObs(kind, lane, d) {
+function spawnObs(kind, lane, d, top) {
   const def = OB[kind], seg = segAt(d);
   const g = take(kind, def.build);
   place(g, seg, d, LX[lane]);
-  const o = { kind, g, seg, lane, x: LX[lane], d, len: def.len, hw: def.hw, y0: def.y0, y1: def.y1, pd: false, px: false, dead: false };
+  if (top) g.scale.y = top;
+  const o = { kind, g, seg, lane, x: LX[lane], d, len: def.len, hw: def.hw, y0: def.y0, y1: def.y1, top: top || 0, pd: false, px: false, dead: false };
   OBS.push(o);
   return o;
 }
@@ -515,6 +560,18 @@ function coinAt(d, lane, y) {
   const p = pt(segAt(d), d, LX[lane], new THREE.Vector3()); p.y = y;
   COINS.push({ d, p, got: false });
 }
+// roofs: the height I stand at on obstacle o at metre d, and the highest roof under me that I can get onto
+const surfOf = (o, d) => OB[o.kind].surf(o, clamp(d - o.d, 0, o.len));
+function groundAt(seg, d, x, y, tol) {
+  let g = 0;
+  for (const o of OBS) {
+    if (o.dead || !OB[o.kind].surf || o.seg !== seg || d < o.d || d > o.d + o.len || Math.abs(x - o.x) > o.hw) continue;
+    const s = surfOf(o, d);
+    if (s > g && y >= s - tol) g = s;
+  }
+  return g;
+}
+function coinsOver(o) { for (let dd = 0.6; dd < o.len - 0.3; dd += 2.4) coinAt(o.d + dd, o.lane, surfOf(o, o.d + dd) + 0.9); }
 function coinLine(lane, d0, d1, y) { for (let d = d0; d <= d1; d += 2.4) coinAt(d, lane, y === undefined ? 0.9 : y); }
 function spawnPow(lane, d) {
   const type = pick(Object.keys(POWER));
@@ -541,17 +598,32 @@ function genRow() {
   if (d < 70) { coinLine(1, d, Math.min(d + gap - 3, d + room)); S.lastEnd = d; S.genD = d + gap; return; }
   const lvl = clamp((d - 70) / 2600, 0, 1);
   const lanes = [null, null, null];
-  const r = rnd(), anyT = () => (rnd() < 0.3 ? 'truck' : pick(ACT));
+  const big = () => (rnd() < 0.65 ? 'truck' : 'caravan');
+  const act = () => (d > 220 && rnd() < 0.2 ? 'bunker' : pick(ACT));
+  const r = rnd(), anyT = () => (rnd() < 0.3 ? big() : act());
   if (r < 0.4 - lvl * 0.2) lanes[Math.floor(rnd() * 3)] = anyT();
   else if (r < 0.8 || d < 300) {
     const free = Math.floor(rnd() * 3);
-    for (let i = 0; i < 3; i++) if (i !== free) lanes[i] = rnd() < 0.45 ? 'truck' : pick(ACT);
-    if (rnd() < lvl * 0.45) lanes[free] = pick(ACT);
+    for (let i = 0; i < 3; i++) if (i !== free) lanes[i] = rnd() < 0.45 ? big() : act();
+    if (rnd() < lvl * 0.45) lanes[free] = act();
   } else for (let i = 0; i < 3; i++) lanes[i] = anyT();
-  for (let i = 0; i < 3; i++) if (lanes[i] === 'truck' && room < 10) lanes[i] = pick(ACT);   // a truck must end before the corner zone
-  if (lanes.every((t) => t === 'truck')) lanes[Math.floor(rnd() * 3)] = pick(ACT);
+  for (let i = 0; i < 3; i++) if (lanes[i] && OB[lanes[i]].len > room) lanes[i] = pick(ACT);   // long ones must end before the corner zone
+  if (lanes.every((t) => BIG[t])) lanes[Math.floor(rnd() * 3)] = pick(ACT);
   let maxLen = 1;
-  lanes.forEach((t, i) => { if (t) maxLen = Math.max(maxLen, spawnObs(t, i, d).len); });
+  const roofs = [];   // lanes whose roof I can get onto: [lane, obstacles]
+  lanes.forEach((t, i) => {
+    if (!t) return;
+    const o = spawnObs(t, i, d);
+    let end = o.len;
+    if (t === 'bunker') roofs.push([i, [o]]);
+    if (BIG[t] && d > 120 && rnd() < 0.5 && d - 8 > S.lastEnd + 1) {   // a ramp up to it, sometimes a second roof right after
+      const ramp = spawnObs('ramp', i, d - 8, OB[t].surf(o, 0));
+      const row = [ramp, o];
+      if (rnd() < 0.4 && room > end + 10) { const t2 = big(); row.push(spawnObs(t2, i, d + end + 0.6)); end += 0.6 + OB[t2].len; }
+      roofs.push([i, row]);
+    }
+    maxLen = Math.max(maxLen, end);
+  });
   // a power-up in an open lane now and then, or coins
   const open = [0, 1, 2].filter((i) => !lanes[i]);
   let powLane = -1;
@@ -559,8 +631,9 @@ function genRow() {
     powLane = pick(open); spawnPow(powLane, d - 6);
     S.nextPow = d + 380 + rnd() * 320;
   }
-  if (rnd() < 0.8) {
-    const cands = [0, 1, 2].filter((i) => i !== powLane && lanes[i] !== 'truck');
+  if (roofs.length && rnd() < 0.75) { for (const o of pick(roofs)[1]) coinsOver(o); }   // coins along the roofs
+  else if (rnd() < 0.8) {
+    const cands = [0, 1, 2].filter((i) => i !== powLane && !BIG[lanes[i]] && lanes[i] !== 'bunker');
     if (cands.length) {
       const cl = pick(cands), t = lanes[cl];
       if (!t) coinLine(cl, Math.max(S.lastEnd + 2, d - gap * 0.7), d + maxLen - 1);
@@ -815,6 +888,7 @@ addEventListener('keydown', (e) => {
 });
 
 // ---------- the simulation (fixed steps) ----------
+const NEW_KINDS = { ramp: 1, bunker: 1 };
 function stumble() {
   if (S.t < S.chaseUntil) return caught();
   S.chaseUntil = S.t + 7; S.shake = 0.35; S.inv = 0.4;
@@ -876,10 +950,13 @@ function step(dt) {
   }
   // body
   S.x += (LX[S.lane] - S.x) * damp(16, dt);
+  const G = groundAt(S.seg, S.dist, S.x, S.y, S.air ? UP_AIR : UP_RUN);   // the road (0) or the roof I am on
+  if (!S.air && S.y > G + 0.05) { S.air = true; S.vy = 0; }   // ran off the end of a roof
   if (S.air) {
     S.vy -= GRAV * (S.drop ? 2.4 : 1) * dt; S.y += S.vy * dt;
-    if (S.y <= 0) { S.y = 0; S.air = false; S.vy = 0; SFX.land(); if (S.drop) { S.drop = false; S.slide = SLIDE_T; SFX.slide(); } }
-  }
+    if (S.vy <= 0 && S.y <= G) { S.y = G; S.air = false; S.vy = 0; SFX.land(); if (S.drop) { S.drop = false; S.slide = SLIDE_T; SFX.slide(); } }
+  } else S.y = G;
+  S.gnd = G;
   if (S.slide > 0) S.slide -= dt;
   if (S.inv > 0) S.inv -= dt;
   if (S.state !== 'play') return;
@@ -890,13 +967,14 @@ function step(dt) {
     if (o.dead || o.seg !== S.seg || o.d > S.dist + 3 || o.d + o.len < S.dist - 3) { o.pd = o.px = false; continue; }
     const dOv = S.dist + PD > o.d && S.dist - PD < o.d + o.len;
     const xOv = Math.abs(S.x - o.x) < o.hw + PW;
-    const yOv = S.y < o.y1 && S.y + h > o.y0;
+    const yOv = OB[o.kind].surf ? S.y < surfOf(o, S.dist) - (S.air ? UP_AIR : UP_RUN) : S.y < o.y1 && S.y + h > o.y0;
     if (dOv && xOv && yOv && S.inv <= 0) { hit(o, o.pd && !o.px); if (S.state !== 'play') return; }
     o.pd = dOv; o.px = xOv;
     // first runs: say what to do with what is coming in my lane
-    if (S.tut && !S.hinted[o.kind] && o.lane === S.lane && o.d - S.dist < S.spd * 1.1 && o.d > S.dist) {
-      S.hinted[o.kind] = 1;
-      hint({ bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב' }[o.kind]);
+    const isNew = NEW_KINDS[o.kind] && !LS.get('seen.' + o.kind, '');   // new things get one hint for everyone
+    if ((S.tut || isNew) && !S.hinted[o.kind] && o.lane === S.lane && S.y < 0.5 && o.d - S.dist < S.spd * 1.1 && o.d > S.dist) {
+      S.hinted[o.kind] = 1; if (isNew) LS.set('seen.' + o.kind, 1);
+      hint({ bags: '⬆ החליקו למעלה - קפיצה', wire: '⬆ קופצים מעל הגדר', boom: '⬆ קפיצה או ⬇ התכופפות', net: '⬇ החליקו למטה - מתכופפים', truck: '⬅ ➡ עוברים נתיב', caravan: '⬅ ➡ עוברים נתיב', ramp: '⬆ רמפה! רצים עליה עד הגג', bunker: '⬆ קופצים על הבונקר' }[o.kind]);
     }
   }
   // coins and power-ups: by world distance (they may sit just round a corner)
@@ -933,11 +1011,12 @@ function recycle() {
 // ---------- drawing ----------
 const camPos = new THREE.Vector3(5, 2.6, -6), camLook = new THREE.Vector3(0, 1.2, 0), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
 const anchor = new THREE.Vector3();
-function placeMan(m, seg, d, x, y, rot) {
+function placeMan(m, seg, d, x, y, rot, gnd) {
+  gnd = gnd || 0;
   pt(seg, d, x, m.root.position); m.root.position.y = y;
   m.root.rotation.y = -seg.h + (rot || 0);
-  m.shadow.position.set(m.root.position.x, 0.03, m.root.position.z);
-  const s = clamp(1 - y * 0.25, 0.4, 1); m.shadow.scale.set(s, s, s);
+  m.shadow.position.set(m.root.position.x, gnd + 0.03, m.root.position.z);
+  const s = clamp(1 - (y - gnd) * 0.25, 0.4, 1); m.shadow.scale.set(s, s, s);
 }
 function draw(dt) {
   const tt = performance.now() / 1000;
@@ -968,7 +1047,9 @@ function draw(dt) {
   else pose(hero, S.air ? 'jump' : S.slide > 0 ? 'slide' : 'run', dt, rate);
   S.lean += ((S.turnOK ? -S.seg.turn * 0.55 : 0) - S.lean) * damp(10, dt);
   S.heroTurn += ((S.state === 'caught' || S.state === 'over' ? Math.PI : 0) - S.heroTurn) * damp(5, dt);
-  placeMan(hero, S.seg, S.dist, S.x, S.y, S.lean + S.heroTurn);
+  const shadowG = groundAt(S.seg, S.dist, S.x, S.y + 0.01, 0);
+  placeMan(hero, S.seg, S.dist, S.x, S.y, S.lean + S.heroTurn, shadowG);
+  S.camY += (shadowG - S.camY) * damp(5, dt);
   if (S.inv > 0 && S.state === 'play') hero.root.visible = Math.floor(tt * 14) % 2 === 0; else hero.root.visible = true;
   // the military police: right behind when chasing, far back otherwise (round the last corner too)
   const chasing = S.state === 'menu' || S.state === 'icon' || S.state === 'caught' || S.state === 'over' || S.t < S.chaseUntil;
@@ -980,7 +1061,9 @@ function draw(dt) {
     const d = S.dist - back, seg = d < S.seg.start ? segAt(d) : S.seg;
     const tx = (seg === S.seg ? S.x : 0) + side * (near ? 0.75 : 0.85);
     m.x += (tx - m.x) * damp(near ? 6 : 4, dt);
-    placeMan(m, seg, d, m.x, 0, 0);
+    const my = seg === S.seg ? groundAt(seg, d, m.x, (m.y || 0), UP_AIR) : 0;   // they follow me up the ramps
+    m.y = (m.y || 0) + (my - (m.y || 0)) * damp(14, dt);
+    placeMan(m, seg, d, m.x, m.y, 0, m.y);
     pose(m, near && S.caughtT > 0.6 ? 'grab' : 'run', dt, S.state === 'menu' ? 6.5 : rate * 0.95);
     m.root.visible = m.shadow.visible = back < 11;
   });
@@ -993,7 +1076,7 @@ function draw(dt) {
   } else if (S.state === 'caught' || S.state === 'over') {
     wantPos.set(S.x + 1.6, 3.0, 5.2); wantLook.set(S.x, 1.1, 0.4);
   } else {
-    wantPos.set(S.x * 0.6, 5.2 + S.y * 0.3, 6.6); wantLook.set(S.x * 0.7, 0.1 + S.y * 0.35, -9);
+    wantPos.set(S.x * 0.6, 5.2 + S.camY * 0.9 + (S.y - S.camY) * 0.3, 6.6); wantLook.set(S.x * 0.7, 0.1 + S.camY * 0.85 + (S.y - S.camY) * 0.35, -9);
   }
   const k = damp(S.state === 'play' ? 7 : 2.5, dt);
   camPos.lerp(wantPos, k); camLook.lerp(wantLook, k);
@@ -1138,4 +1221,4 @@ function warp(d) {   // tests: jump to metre d on a fresh straight stretch
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { S, act, start, warp, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };
+window.SR = { S, act, start, warp, spawn: spawnObs, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };

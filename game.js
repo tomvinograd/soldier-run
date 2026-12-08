@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 17;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 18;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -476,6 +476,7 @@ function modelObs(kind, name, surf, deco) {
   }).catch((e) => console.warn(name + ' model', e));
 }
 modelObs('truck', 'truck', (o, dd) => (dd < 5.4 ? 3.32 : dd < 7.2 ? 3.08 : 2.88));   // canvas, its front, the cab
+modelObs('cont', 'cont');
 modelObs('mpcar', 'mpcar', null, (g) => {   // the flashing lights on its light bar
   add(g, boxG(0.6, 0.16, 0.3), sirenR, -0.32, 2.04, -2.23); add(g, boxG(0.6, 0.16, 0.3), sirenB, 0.32, 2.04, -2.23);
 });

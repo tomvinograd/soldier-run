@@ -23,7 +23,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 21;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
+const GAME_V = 22;   // shown on the menu; also in index.html (game.js?v=) and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -1515,9 +1515,13 @@ $('muteBtn').onclick = (e) => { e.stopPropagation(); setMute(!muted); };
 
 // ---------- HUD ----------
 let toastT = 0;
-function toast(msg, sec) { const el = $('toast'); el.textContent = msg; el.classList.remove('off'); toastT = sec || 1.6; }
+function toast(msg, sec) {
+  if (S.state === 'play' || S.state === 'caught') return;   // no text in the middle of a run (Tom)
+  const el = $('toast'); el.textContent = msg; el.classList.remove('off'); toastT = sec || 1.6; }
 let hintT = 0;
-function hint(msg) { $('hint').textContent = msg; $('hint').hidden = false; hintT = 1.4; }
+function hint(msg) {
+  if (S.state === 'play' || S.state === 'caught') return;
+  $('hint').textContent = msg; $('hint').hidden = false; hintT = 1.4; }
 const HUD = { score: -1, coins: -1, pows: '' };
 function drawHud() {
   const sc = Math.floor(S.score);
@@ -1554,7 +1558,7 @@ function start() {
   const a = audio();
   if (a && a.state === 'suspended') a.resume();
   resetRun();
-  S.state = 'play'; S.paused = false; S.count = 0; countShow(0);
+  S.state = 'play'; S.paused = false; S.count = 0; countShow(0); $('toast').classList.add('off'); $('hint').hidden = true; toastT = hintT = 0;
   show('');
   whistle(0.1);
   toast('🏃 רוצו! המצ מאחוריכם\n' + THEMES[S.zone].name, 2.2);

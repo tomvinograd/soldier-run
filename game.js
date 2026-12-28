@@ -10,10 +10,22 @@
 // the road runs toward -z - so the camera code works as on a straight road, and after a corner the view
 // swings round to the new direction.
 import * as THREE from './lib/three.module.min.js';
-import { rboxG, ballG, cylG, leafG, frondG, tuftsG, rim, VMAT, bake, shade, softMan, makeSky, makeFx } from './look.js?v=28';
+import { rboxG, ballG, cylG, leafG, frondG, tuftsG, rim, VMAT, bake, shade, softMan, makeSky, makeFx } from './look.js?v=29';
 
 const $ = (id) => document.getElementById(id);
-const rnd = Math.random;
+// the daily run (v29): the road is made from numbers that depend only on the date, so everyone gets the same road.
+// rnd() is the usual random, except while a piece of a daily road is being made: then every piece has its own fixed numbers
+// (withSeed), so it does not matter how fast a phone draws or what the player did before.
+let rndF = Math.random;
+const rnd = () => rndF();
+function seeded(txt) {
+  let h = 1779033703 ^ txt.length;
+  for (let i = 0; i < txt.length; i++) { h = Math.imul(h ^ txt.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const ilDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
+let DAILY = '';   // the date of the daily run that is on, '' = a usual run
+function withSeed(key, f) { if (!DAILY) return f(); const was = rndF; rndF = seeded(DAILY + '|' + key); try { return f(); } finally { rndF = was; } }
 const pick = (a) => a[Math.floor(rnd() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
@@ -24,9 +36,11 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 28;   // shown on the menu; also in index.html (game.js?v=), the look.js import above and sw.js (CACHE)
+const GAME_V = 29;   // shown on the menu; also in index.html (game.js?v=), the look.js import above and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
+// the speed a run has at metre d (it depends only on the time since the start, so also only on the way): for the daily road
+function speedAtD(d) { let a = 0, b = Math.max(1, d / 13); for (let i = 0; i < 40; i++) { const t = (a + b) / 2; if (42 * t - 29 * 140 * (1 - Math.exp(-t / 140)) < d) a = t; else b = t; } return Math.round(speedAt(a) * 1000) / 1000; }
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('soldierrun.' + k); return v === null ? d : v; } catch (e) { return d; } },
@@ -110,13 +124,14 @@ function segAt(d) {
   return SEGS[0];
 }
 // a junction (fork) has roads both ways: the next segment is made only once the player picks a side
-function addSeg() {
+function addSeg() { const p = SEGS[SEGS.length - 1]; return withSeed('s' + (p ? p.i + 1 : 0), addSeg0); }
+function addSeg0() {
   const p = SEGS[SEGS.length - 1];
   if (!p) { SEGS.push({ i: 0, start: -100, end: 300 + rnd() * 120, ox: 0, oz: 100, h: 0, turn: pick([-1, 1]) }); return true; }
   if (p.fork && !p.chosen) return false;
   pt(p, p.end, 0, v1);
   const pp = SEGS[SEGS.length - 2];
-  const turn = pp && pp.turn === p.turn ? -p.turn : pick([-1, 1]);   // left and right both, never three the same way
+  const tr = pick([-1, 1]), turn = pp && pp.turn === p.turn ? -p.turn : tr;   // left and right both, never three the same way
   const len = p.end > 600 && rnd() < 0.22 ? 75 + rnd() * 40 : 230 + rnd() * 220;   // now and then two corners close together
   const s = { i: p.i + 1, start: p.end, end: p.end + len, ox: v1.x, oz: v1.z, h: p.h + (p.turn * Math.PI) / 2, turn, fork: p.end > 450 && rnd() < 0.3 };
   p.next = s;
@@ -552,7 +567,8 @@ loadModel('mp').then(() => {   // the 3D MP officers replace the drawn ones
 const POOL = {};
 function take(kind, build) {
   const a = POOL[kind] || (POOL[kind] = []);
-  const g = a.pop() || bake(build());
+  let g = a.pop();
+  if (!g) { const was = rndF; rndF = Math.random; try { g = bake(build()); } finally { rndF = was; } }   // how a thing looks is never part of the daily road
   g.visible = true; g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.set(1, 1, 1);
   if (!g.parent) world.add(g);
   return g;
@@ -1144,6 +1160,7 @@ let ZORD = [Math.floor(rnd() * THEMES.length)], ZBAG = [];   // the areas of thi
 function newZones(first) {
   ZORD = [first === undefined ? Math.floor(rnd() * THEMES.length) : first];
   ZBAG = [...THEMES.keys()].filter((z) => z !== ZORD[0]);
+  if (DAILY) zoneOf(80 * ZONE_LEN);   // all the areas of the day at once
 }
 newZones(ZORD[0]);
 function zoneOf(d) {
@@ -1211,7 +1228,7 @@ function spawnObs(kind, lane, d, top) {
   const g = take(kind, def.build);
   place(g, seg, d, LX[lane]);
   if (top) g.scale.y = top;
-  const o = { kind, g, seg, lane, x: LX[lane], d, len: def.len, hw: def.hw, y0: def.y0, y1: def.y1, top: top || 0, pd: false, px: false, dead: false };
+  const o = { kind, g, seg, lane, x: LX[lane], d, d0: d, len: def.len, hw: def.hw, y0: def.y0, y1: def.y1, top: top || 0, pd: false, px: false, dead: false };
   OBS.push(o);
   return o;
 }
@@ -1258,7 +1275,7 @@ function spawnPow(lane, d, type) {
 // one row of obstacles, then a gap that grows with the speed; nothing from 30 m before a corner to 20 m after it
 const FLAT = { pit: 1, hole: 1, pad: 1, plane: 1 };   // things an MP car drives over or under
 function laneClear(L, a, b) {   // nothing in lane L (or across the road) between metres a and b
-  for (const o of OBS) { if (o.dead || FLAT[o.kind] || o.d > b || o.d + o.len < a) continue; if (o.hw > 3 || o.lane === L) return false; }
+  for (const o of OBS) { const od = DAILY ? o.d0 : o.d; if ((o.dead && !DAILY) || FLAT[o.kind] || od > b || od + o.len < a) continue; if (o.hw > 3 || o.lane === L) return false; }
   return true;
 }
 // where a driving MP car (or train) will pass me: another lane must be free there
@@ -1269,7 +1286,7 @@ function meetZone(d0, n, spd, v) {
   return [m - 12, m + (spd * tl) / (spd + v) + 12];
 }
 function laneOpen(l, a, b) {
-  for (const o of OBS) if (!o.dead && BLOCKK[o.kind] && o.lane === l && o.d < b && o.d + o.len > a) return false;
+  for (const o of OBS) if ((!o.dead || DAILY) && BLOCKK[o.kind] && o.lane === l && o.d < b && o.d + o.len > a) return false;
   for (const z of MEETS) if (z.l === l && z.a < b && z.b > a) return false;
   return true;
 }
@@ -1340,18 +1357,20 @@ function skyRoute(d, spd, room, gap) {
   (S.skyEnds || (S.skyEnds = [])).push(S.lastEnd);   // the end of the route: a free parachute down
   return true;
 }
-function genRow() {
+let rowN = 0;
+function genRow() { const ok = withSeed('r' + rowN, genRow0); if (ok !== false) rowN++; return ok; }
+function genRow0() {
   const d = S.genD, seg = segAt(d);
   if (d > seg.end - 30) {
     if (seg === SEGS[SEGS.length - 1]) return false;   // the road past a junction is not there yet
     S.genD = seg.end + 0.01; return;
   }
   if (seg.i > 0) {   // a clear stretch after every corner: 1.6 s at the speed I will have there (at least 35 m)
-    const v = speedAt(S.t + Math.max(0, seg.start - S.dist) / Math.max(S.spd, 8));
+    const v = DAILY ? speedAtD(seg.start) : speedAt(S.t + Math.max(0, seg.start - S.dist) / Math.max(S.spd, 8));
     const clearTo = seg.start + Math.max(35, v * 1.6);
     if (d < clearTo) { S.genD = S.lastEnd = clearTo; return; }
   }
-  const spd = speedAt(S.t + Math.max(0, d - S.dist) / Math.max(S.spd, 8));
+  const spd = DAILY ? speedAtD(d) : speedAt(S.t + Math.max(0, d - S.dist) / Math.max(S.spd, 8));
   const lvl0 = clamp((d - 70) / 3000, 0, 1.5);
   const gap = Math.max(15, spd * (1.15 - 0.3 * lvl0)) + rnd() * 8 * (1 - lvl0 * 0.4);   // closer and closer (at most 0.7 s apart)
   const room = seg.end - 30 - d;   // metres left before the corner zone
@@ -1693,12 +1712,13 @@ function drawHud() {
 // ---------- screens ----------
 const SCREENS = ['menu', 'pause', 'over', 'ranks', 'shop', 'how'];
 function show(id) { for (const s of SCREENS) $(s).hidden = s !== id; $('hud').hidden = !(id === '' || id === 'pause'); $('pows').hidden = $('hud').hidden; }
-function bestLine() { const b = +LS.get('best', 0); $('bestLine').textContent = b ? 'השיא שלך: ' + b : ''; }
+function bestLine() { const b = +LS.get('best', 0); $('bestLine').textContent = b ? 'השיא שלך: ' + b : ''; const x = dayBest(ilDay(Date.now())); $('dailySub').textContent = x ? 'השיא שלך היום: ' + x : 'אותו מסלול לכולם'; }
+function dayBest(day) { const [d, s] = LS.get('dbest', '').split(':'); return d === day ? +s || 0 : 0; }
 const myName = () => (String(LS.get('name', '')).trim() || 'חייל').slice(0, 12);   // the name I gave Shalishoot
 
 function resetWorld(keepZones) {   // a fresh road from metre 0 (props too); a new area order (from the menu: its area first)
   MEETS.length = 0;
-  if (!keepZones) newZones(S.state === 'menu' ? ZORD[0] : undefined);
+  if (!keepZones) withSeed('z', () => newZones(S.state === 'menu' && !DAILY ? ZORD[0] : undefined));
   clearTrack(); fx.clear();
   for (const p of PROPS) give(p.kind, p.g);
   PROPS = []; SEGS = [];
@@ -1708,11 +1728,13 @@ function resetWorld(keepZones) {   // a fresh road from metre 0 (props too); a n
   applyTheme(-1);
 }
 function resetRun() {
+  rowN = 0;
   resetWorld();
   Object.assign(S, { t: 0, score: 0, coins: 0, lane: 1, prevLane: 1, x: 0, y: 0, vy: 0, air: false, drop: false, slide: 0, inv: 0,
     chaseUntil: 3, chaseC: 1, caughtT: 0, pw: { magnet: 0, shield: 0, x2: 0, chute: 0 }, genD: 30, lastEnd: 0, nextPow: 250, shake: 0, hinted: {}, pitFall: false, high: false, chuteOn: false, skyEnds: [] });
 }
-function start() {
+function start(daily) {
+  DAILY = daily === true ? ilDay(Date.now() + SRV.off) : '';
   const a = audio();
   if (a && a.state === 'suspended') a.resume();
   resetRun();
@@ -1733,7 +1755,7 @@ function countShow(k) {
   el.textContent = k; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
   SFX.lane();
 }
-function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; S.paused = false; S.count = 0; countShow(0); S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false, high: false, chuteOn: false, skyEnds: [] }); show('menu'); bestLine(); }
+function toMenu() { if (window.SR_RELOAD) { location.reload(); return; } S.state = 'menu'; DAILY = ''; S.paused = false; S.count = 0; countShow(0); S.shop = false; setHero(myChar); resetWorld(); Object.assign(S, { x: 0, lane: 1, y: 0, air: false, slide: 0, pitFall: false, high: false, chuteOn: false, skyEnds: [] }); show('menu'); bestLine(); }
 // ---------- the shop ----------
 let shopI = 0;
 const coinHtml = (n) => '<span class="coin"></span> ' + n;
@@ -1771,8 +1793,9 @@ $('shPrev').onclick = () => { shopI = (shopI + CHARS.length - 1) % CHARS.length;
 $('shNext').onclick = () => { shopI = (shopI + 1) % CHARS.length; shopShow(); };
 $('shAct').onclick = shopAct;
 $('shBack').onclick = () => { S.shop = false; setHero(myChar); walletLine(); show('menu'); };
-$('playBtn').onclick = start;
-$('againBtn').onclick = start;
+$('playBtn').onclick = () => start();
+$('dailyBtn').onclick = () => start(true);
+$('againBtn').onclick = () => start(!!DAILY);
 $('pauseBtn').onclick = (e) => { e.stopPropagation(); pause(); };
 $('resumeBtn').onclick = resume;
 $('quitBtn').onclick = toMenu;
@@ -1802,13 +1825,15 @@ function finish() {
   const score = Math.floor(S.score), best = +LS.get('best', 0), rec = score > best;
   if (rec) LS.set('best', score);
   if (S.tut) { S.tut = false; LS.set('tut', 'done'); }
-  $('overTitle').innerHTML = ICON('siren', 'hic') + ' נתפסת!';
+  $('overTitle').innerHTML = ICON('siren', 'hic') + (DAILY ? ' הריצה היומית' : ' נתפסת!');
   $('overLine').textContent = pick(END_LINES[hitKind] || CAUGHT_LINES);
   $('overScore').textContent = score;
   $('overCoins').innerHTML = '<span class="coin"></span> ' + S.coins;
   $('overMeters').innerHTML = ICON('run') + ' ' + Math.floor(S.dist) + ' מ׳';
   $('overRec').hidden = !(rec && score > 0);
-  $('overBest').textContent = rec ? '' : 'השיא שלך: ' + best;
+  const dDay = DAILY, dWas = dDay ? dayBest(dDay) : 0, dRec = !!dDay && score > dWas;
+  if (dRec) LS.set('dbest', dDay + ':' + score);
+  $('overBest').textContent = dDay ? (dRec ? (dWas ? '🎉 השיא שלך היום! (קודם: ' + dWas + ')' : '') : 'השיא שלך היום: ' + dWas) : rec ? '' : 'השיא שלך: ' + best;
   wallet += S.coins; LS.set('wallet', wallet); walletLine();
   const canBuy = CHARS.some((c) => !OWN.has(c.id) && c.p <= wallet);
   $('overWallet').innerHTML = 'בארנק: ' + coinHtml(wallet) + (canBuy ? '<br>' + ICON('medal') + ' יש לך מספיק לדמות חדשה!' : '');
@@ -1816,6 +1841,7 @@ function finish() {
   const su = SHAL && typeof SHAL.shalU === 'function' ? SHAL.shalU() : '';
   const row = { s: score, c: S.coins, m: Math.floor(S.dist), t: S.turns, n: myName() };
   if (su) row.su = su;
+  if (dDay) (dRec && score > 0 && !LOCAL ? fbPost(DTOPIC + dDay, row) : Promise.resolve()).then(() => dayPlace(dDay));
   if (score > 0 && !LOCAL) fbPost(TOPIC, row).then(() => { BD.cache = null; if (rec && su) recCheck(score, best, row.n); });
 }
 
@@ -2215,6 +2241,7 @@ requestAnimationFrame(frame);
 const FB = { key: 'AIzaSyCPNEfi4e5nUel_k9FMiUMkdGZL1-I5Rc4', db: 'https://glimmerisle-93c86-default-rtdb.europe-west1.firebasedatabase.app' };
 const net = (u, o) => (window.SHAL_FETCH || fetch)(u, o);
 const FBK = 'soldierrun.fb';
+const DTOPIC = 'srund-';   // + the date: the daily run's table, one row for every new best of a player that day
 const TOPIC = 'srun1';   // scores {s, c: coins, m: metres, t: corners, n: name, su: Shalishoot id}
 const LOCAL = /^(localhost|127\.)/.test(location.hostname) || navigator.webdriver === true || window.SR_TEST === 1;   // test copies and test browsers never post scores
 let FBS = {}; try { FBS = JSON.parse(localStorage.getItem(FBK)) || {}; } catch (e) { FBS = {}; }
@@ -2265,17 +2292,16 @@ async function fbPost(topic, obj) {
   return false;
 }
 const BD = { tab: 'day', cache: null, at: 0 };
-const ilDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
 const escH = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-async function boardLoad() {   // the newest 1500 scores, kept a minute
-  if (BD.cache && Date.now() - BD.at < 60000) return BD.cache;
+async function boardLoad(topic) {   // the newest 1500 scores, kept a minute
+  if (!topic && BD.cache && Date.now() - BD.at < 60000) return BD.cache;
   try {
     await fbTok();
-    const r = await fbCall('/t/' + TOPIC + '.json?orderBy=%22%24key%22&limitToLast=1500');
+    const r = await fbCall('/t/' + (topic || TOPIC) + '.json?orderBy=%22%24key%22&limitToLast=1500');
     if (!r.ok) return null;
     const j = (await r.json()) || {}, L = [];
     for (const k of Object.keys(j)) { try { const o = JSON.parse(j[k].m); if (o && +o.s >= 0 && +o.s < 1e8) L.push({ u: j[k].u, t: +j[k].t || 0, s: +o.s, n: String(o.n || 'חייל').slice(0, 12), su: typeof o.su === 'string' ? o.su.slice(0, 40) : '' }); } catch (e) { /* skip */ } }
-    BD.cache = L; BD.at = Date.now();
+    if (!topic) { BD.cache = L; BD.at = Date.now(); }
     return L;
   } catch (e) { return null; }
 }
@@ -2285,10 +2311,17 @@ async function recCheck(score, prev, name) {   // passing another Shalishoot pla
   let top = null; for (const x of L) if (x.u !== FBS.u && (!top || x.s > top.s)) top = x;
   if (top && top.su && top.su !== SHAL.shalU() && top.s > prev && score > top.s) SHAL.recSend(top.su, '🏃 בורחים מהמצ', score, top.s, name);
 }
+function bestOf(L) { const m = new Map(); for (const x of L) { const b = m.get(x.u); if (!b || x.s > b.s) m.set(x.u, x); } return [...m.values()].sort((a, b) => b.s - a.s); }
+async function dayPlace(day) {   // after a daily run: my place in today's table
+  const L = await boardLoad(DTOPIC + day); if (!L || S.state !== 'over' || DAILY !== day) return;
+  const R = bestOf(L), i = R.findIndex((x) => x.u === FBS.u);
+  if (i >= 0) $('overBest').textContent = (i ? '' : '🥇 ') + 'המקום שלך היום: ' + (i + 1) + ' מתוך ' + R.length + ' · השיא היומי שלך: ' + R[i].s;
+}
 async function boardRender() {
+  $('bTabRun').classList.toggle('on', BD.tab === 'run');
   $('bTabDay').classList.toggle('on', BD.tab === 'day'); $('bTabAll').classList.toggle('on', BD.tab === 'all');
   $('bList').innerHTML = '<li>טוענים...</li>'; $('bNote').textContent = '';
-  const tab = BD.tab, L = await boardLoad();
+  const tab = BD.tab, L = await boardLoad(tab === 'run' ? DTOPIC + ilDay(Date.now() + SRV.off) : '');
   if (tab !== BD.tab) return;
   if (!L) { $('bList').innerHTML = '<li>אין חיבור לאינטרנט</li>'; return; }
   const today = ilDay(Date.now() + SRV.off), best = new Map();
@@ -2296,12 +2329,13 @@ async function boardRender() {
   const rows = [...best.values()].sort((a, b) => b.s - a.s), meI = rows.findIndex((x) => x.u === FBS.u), MED = ['🥇', '🥈', '🥉'];
   const li = (x, i) => `<li class="${x.u === FBS.u ? 'me' : ''}"><b>${MED[i] || i + 1}</b><span>${escH(x.n)}${x.u === FBS.u ? ' (את/ה)' : ''}</span><em>${x.s}</em></li>`;
   $('bList').innerHTML = rows.slice(0, 50).map(li).join('') + (meI >= 50 ? '<li>...</li>' + li(rows[meI], meI) : '') || '<li>עוד אין תוצאות - היו הראשונים!</li>';
-  $('bNote').textContent = (tab === 'day' ? 'השיא של כל שחקן היום' : 'השיא של כל שחקן מכל הזמנים') + (meI >= 0 ? ` · המקום שלך: ${meI + 1} מתוך ${rows.length}` : '');
+  $('bNote').textContent = (tab === 'run' ? 'אותו מסלול לכולם, מסלול חדש כל יום' : tab === 'day' ? 'השיא של כל שחקן היום' : 'השיא של כל שחקן מכל הזמנים') + (meI >= 0 ? ` · המקום שלך: ${meI + 1} מתוך ${rows.length}` : '');
 }
 let boardFrom = 'menu';
 function boardOpen(from) { boardFrom = from; show('ranks'); boardRender(); }
 $('boardBtn').onclick = () => boardOpen('menu');
-$('overBoardBtn').onclick = () => boardOpen('over');
+$('overBoardBtn').onclick = () => { BD.tab = DAILY ? 'run' : BD.tab === 'run' ? 'day' : BD.tab; boardOpen('over'); };
+$('bTabRun').onclick = () => { BD.tab = 'run'; boardRender(); };
 $('bTabDay').onclick = () => { BD.tab = 'day'; boardRender(); };
 $('bTabAll').onclick = () => { BD.tab = 'all'; boardRender(); };
 $('bBack').onclick = () => { if (boardFrom === 'over') show('over'); else toMenu(); };
@@ -2312,4 +2346,4 @@ function warp(d) {   // tests: jump to metre d on a fresh straight stretch
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, gateD: (Math.floor(d / ZONE_LEN) + 1) * ZONE_LEN, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { warm: () => WARM.length, qual: setQual, info: () => ({ q: QUAL, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), S, act, start, warp, MODELS, pow: spawnPow, caught, hero: () => hero, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step };
+window.SR = { rows: () => OBS.map((o) => [o.kind, o.lane, Math.round(o.d0 * 10) / 10]), daily: () => DAILY, segs: () => SEGS, zord: () => ZORD, warm: () => WARM.length, qual: setQual, info: () => ({ q: QUAL, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), S, act, start, warp, MODELS, pow: spawnPow, caught, hero: () => hero, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step, frameOnce: () => { spawnProps(); while (S.genD < S.dist + 190) if (genRow() === false) break; recycle(); } };

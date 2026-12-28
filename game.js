@@ -10,7 +10,7 @@
 // the road runs toward -z - so the camera code works as on a straight road, and after a corner the view
 // swings round to the new direction.
 import * as THREE from './lib/three.module.min.js';
-import { rboxG, ballG, cylG, leafG, frondG, tuftsG, rim, VMAT, bake, shade, softMan, makeSky, makeFx } from './look.js?v=27';
+import { rboxG, ballG, cylG, leafG, frondG, tuftsG, rim, VMAT, bake, shade, softMan, makeSky, makeFx } from './look.js?v=28';
 
 const $ = (id) => document.getElementById(id);
 const rnd = Math.random;
@@ -24,7 +24,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 27;   // shown on the menu; also in index.html (game.js?v=), the look.js import above and sw.js (CACHE)
+const GAME_V = 28;   // shown on the menu; also in index.html (game.js?v=), the look.js import above and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 
@@ -382,7 +382,9 @@ const beamGeo = new THREE.PlaneGeometry(4.6, 11, 1, 4); beamGeo.rotateX(-Math.PI
 // ---------- people ----------
 // ---------- 3D models made from Tom's pictures (tests/make_model.py packs them: rigged, small) ----------
 const MODELS = {};
-async function loadModel(name) {
+const LOADING = {};
+const loadModel = (name) => LOADING[name] || (LOADING[name] = fetchModel(name).catch((e) => { delete LOADING[name]; throw e; }));
+async function fetchModel(name) {
   const [buf, img] = await Promise.all([
     fetch(`models/${name}.bin?v=${GAME_V}`).then((r) => { if (!r.ok) throw new Error('model ' + r.status); return r.arrayBuffer(); }),
     new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `models/${name}.jpg?v=${GAME_V}`; }),
@@ -487,30 +489,36 @@ function pose(m, st, dt, rate) {
 const BASE = { shirt: 0x7c8a4c, pants: 0x6d7a45, boot: 0x3a2a1c, belt: 0x4a4028, skin: 0xe0ab80, helmet: 0x5f6f3a, pack: 0x5f6d3c, packTop: 0x515e33 };
 const CHARS = [
   { id: 'tiron', n: 'הטירון', d: 'קסדה, תרמיל ורובה. יוצא לדרך', p: 0, o: { model: 'hero' } },
-  { id: 'jobnik', n: "הג'ובניק", d: 'קפה ביד ומשקפיים. לא רגיל לרוץ', p: 300, o: { hat: 'hair', hairTop: 0x2a1d14, glasses: 0x202020, hold: 'mug', pack: 0, shirt: 0x86944f } },
-  { id: 'golani', n: "הגולנצ'יק", d: 'כומתה חומה, לב של אריה', p: 700, o: { hat: 'beret', beret: 0x6b4526 } },
-  { id: 'tzanhan', n: 'הצנחן', d: 'כומתה אדומה ונעליים אדומות', p: 1200, o: { hat: 'beret', beret: 0x8e1d2c, boot: 0x9a4526, glasses: 0x111111 } },
-  { id: 'givati', n: 'הגבעתית', d: 'כומתה סגולה וקוקו שמתנפנף', p: 1800, o: { hat: 'beret', beret: 0x6a2a80, hair: 0x4a2c18, hairTop: 0x4a2c18, skin: 0xe2b48c, lashes: true, eye: 0x4a6a3a } },
-  { id: 'tabah', n: 'הטבח', d: 'בורח עם המצקת. השקשוקה תחכה', p: 2500, o: { hat: 'chef', shirt: 0xf0f0f0, apron: true, hold: 'ladle', pack: 0, belt: 0xcfcfcf } },
-  { id: 'shiryon', n: 'השריונר', d: 'כומתה שחורה וסרבל של טנקיסט', p: 3500, o: { hat: 'beret', beret: 0x161616, shirt: 0x5a6142, pants: 0x5a6142, belt: 0x2f2f25, pack: 0 } },
-  { id: 'komando', n: 'הקומנדו', d: 'כולו שחור. המצ לא רואה אותו בלילה', p: 5000, o: { hat: 'beanie', beanie: 0x26292c, shirt: 0x343a40, pants: 0x2c3136, belt: 0x17191b, boot: 0x1a1a1c, glasses: 0x0a0a0a, pack: 0x26292d, packTop: 0x1d2023 } },
-  { id: 'ramatkal', n: 'הרמטכ"ל', d: 'כובע מצחייה ודרגות זהב. גם הוא בורח', p: 9000, o: { hat: 'cap', capC: 0x55613a, stars: true, shirt: 0x929d68, pants: 0x6c784a, belt: 0x2b2b2b, pack: 0 } },
+  { id: 'jobnik', n: "הג'ובניק", d: 'קפה ביד ומשקפיים. לא רגיל לרוץ', p: 300, o: { model: 'jobnik', hat: 'hair', hairTop: 0x2a1d14, glasses: 0x202020, hold: 'mug', pack: 0, shirt: 0x86944f } },
+  { id: 'golani', n: "הגולנצ'יק", d: 'כומתה חומה, לב של אריה', p: 700, o: { model: 'golani', hat: 'beret', beret: 0x6b4526 } },
+  { id: 'tzanhan', n: 'הצנחן', d: 'כומתה אדומה ונעליים אדומות', p: 1200, o: { model: 'tzanhan', hat: 'beret', beret: 0x8e1d2c, boot: 0x9a4526, glasses: 0x111111 } },
+  { id: 'givati', n: 'הגבעתית', d: 'כומתה סגולה וקוקו שמתנפנף', p: 1800, o: { model: 'givati', hat: 'beret', beret: 0x6a2a80, hair: 0x4a2c18, hairTop: 0x4a2c18, skin: 0xe2b48c, lashes: true, eye: 0x4a6a3a } },
+  { id: 'tabah', n: 'הטבח', d: 'בורח עם המצקת. השקשוקה תחכה', p: 2500, o: { model: 'tabah', hat: 'chef', shirt: 0xf0f0f0, apron: true, hold: 'ladle', pack: 0, belt: 0xcfcfcf } },
+  { id: 'shiryon', n: 'השריונר', d: 'קסדת טנק וסרבל. רגיל לרכב, לא לרוץ', p: 3500, o: { model: 'shiryon', hat: 'beret', beret: 0x161616, shirt: 0x5a6142, pants: 0x5a6142, belt: 0x2f2f25, pack: 0 } },
+  { id: 'komando', n: 'הקומנדו', d: 'אפוד מלא וכובע גרב. המצ לא רואה אותו בלילה', p: 5000, o: { model: 'komando', hat: 'beanie', beanie: 0x26292c, shirt: 0x343a40, pants: 0x2c3136, belt: 0x17191b, boot: 0x1a1a1c, glasses: 0x0a0a0a, pack: 0x26292d, packTop: 0x1d2023 } },
+  { id: 'ramatkal', n: 'הרמטכ"ל', d: 'כובע מצחייה ודרגות זהב. גם הוא בורח', p: 9000, o: { model: 'ramatkal', hat: 'cap', capC: 0x55613a, stars: true, shirt: 0x929d68, pants: 0x6c784a, belt: 0x2b2b2b, pack: 0 } },
 ];
 const charOf = (id) => CHARS.find((c) => c.id === id) || CHARS[0];
 const OWN = new Set(LS.get('own', 'tiron').split(','));
 let wallet = +LS.get('wallet', 0) || 0, myChar = OWN.has(LS.get('char', 'tiron')) ? LS.get('char', 'tiron') : 'tiron';
-let hero = makeMan(Object.assign({}, BASE, charOf(myChar).o)), heroId = myChar;
-world.add(hero.root, hero.shadow);
-function setHero(id) {
-  if (id === heroId) return;
+let hero = makeMan(Object.assign({}, BASE, charOf(myChar).o)), heroId = '', heroWant = '';
+world.add(hero.root, hero.shadow); hero.root.visible = false;   // hidden until its 3D model is here
+function putHero(id) {
   const ph = hero.ph;
   world.remove(hero.root, hero.shadow);
   hero = makeMan(Object.assign({}, BASE, charOf(id).o)); hero.ph = ph; heroId = id;
   world.add(hero.root, hero.shadow);
 }
-loadModel('hero').then(() => {   // the 3D recruit replaces the drawn one as soon as it has loaded
-  if (charOf(heroId).o.model === 'hero') { const id = heroId; heroId = null; setHero(id); }
-}).catch((e) => console.warn('hero model', e));
+function setHero(id) {   // the one before stays until the new model has loaded; no network = the simple drawn one
+  heroWant = id;
+  if (id === heroId) return;
+  const m = charOf(id).o.model;
+  if (MODELS[m]) { putHero(id); return; }
+  loadModel(m).catch((e) => console.warn(m + ' model', e)).then(() => { if (heroWant === id && heroId !== id) putHero(id); });
+}
+setHero(myChar);
+setTimeout(() => { if (!heroId) putHero(heroWant); }, 6000);
+const loadChars = async () => { for (const c of CHARS) await loadModel(c.o.model).catch(() => {}); };   // the shop: all of them, one after the other
 const mps = [0, 1].map((i) => {
   const m = makeMan({ shirt: 0x6b7048, pants: 0x5c6040, boot: 0x1c1c1c, belt: 0x1c1c1c, skin: i ? 0xc68f65 : 0xe0b48e, helmet: 0xf3f3f3, vest: true });
   world.add(m.root, m.shadow);
@@ -1744,7 +1752,7 @@ function shopShow() {
   else if (wallet >= c.p) b.innerHTML = 'קונים · ' + coinHtml(c.p);
   else b.innerHTML = '🔒 ' + coinHtml(c.p) + '<small>חסרים עוד ' + (c.p - wallet) + '</small>';
 }
-function shopOpen() { S.shop = true; shopI = Math.max(0, CHARS.findIndex((c) => c.id === myChar)); show('shop'); shopShow(); }
+function shopOpen() { S.shop = true; shopI = Math.max(0, CHARS.findIndex((c) => c.id === myChar)); show('shop'); shopShow(); loadChars(); }
 function shopAct() {
   const c = CHARS[shopI];
   if (OWN.has(c.id)) { myChar = c.id; LS.set('char', c.id); SFX.lane(); }
@@ -2093,7 +2101,7 @@ function draw(dt) {
   if (S.chuteOn) { chuteG.position.copy(hero.root.position); chuteG.position.y += 3.3; chuteG.rotation.y = hero.root.rotation.y; }
   const camT = S.high ? Math.max(shadowG, Math.min(S.y, 7.5)) : shadowG;   // up with the planes: stay at plane height, not the road between them
   S.camY += (camT - S.camY) * damp(5, dt);
-  if (S.inv > 0 && S.state === 'play') hero.root.visible = Math.floor(tt * 14) % 2 === 0; else hero.root.visible = true;
+  if (S.inv > 0 && S.state === 'play') hero.root.visible = Math.floor(tt * 14) % 2 === 0; else hero.root.visible = !!heroId;
   // the military police: right behind when chasing, far back otherwise (round the last corner too)
   const chasing = S.state === 'menu' || S.state === 'icon' || S.state === 'caught' || S.state === 'over' || S.t < S.chaseUntil;
   S.chaseC += ((chasing ? 1 : 0) - S.chaseC) * damp(chasing ? 3 : 0.7, dt);

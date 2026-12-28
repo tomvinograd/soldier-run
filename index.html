@@ -76,7 +76,7 @@ p, .note { color: var(--dim); line-height: 1.45; }
 #coins .coin { width: 26px; height: 26px; }
 #coins.pop .coin { animation: cpop2 .22s ease-out; }
 @keyframes cpop2 { 40% { transform: scale(1.35); } }
-.coin { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background: url(ui/coin.webp?v=27) center / contain no-repeat; }
+.coin { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background: url(ui/coin.webp?v=28) center / contain no-repeat; }
 .ic { width: 1.45em; height: 1.45em; vertical-align: -0.38em; }
 .ics { width: 1.2em; height: 1.2em; vertical-align: -0.3em; }
 .hic { width: 1.25em; height: 1.25em; vertical-align: -0.22em; }
@@ -129,7 +129,7 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 <canvas id="c"></canvas>
 
 <div id="hud" hidden>
-  <button id="pauseBtn" aria-label="הפסקה"><img class="bic" src="ui/pause.webp?v=27" alt=""></button>
+  <button id="pauseBtn" aria-label="הפסקה"><img class="bic" src="ui/pause.webp?v=28" alt=""></button>
   <div id="score">0</div>
   <div id="coins"><span class="coin"></span><span id="coinN">0</span></div>
 </div>
@@ -140,12 +140,12 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 <div id="hint" hidden></div>
 
 <section class="screen" id="menu">
-  <button id="muteBtn" aria-label="צליל"><img class="bic" src="ui/snd-on.webp?v=27" alt=""></button>
+  <button id="muteBtn" aria-label="צליל"><img class="bic" src="ui/snd-on.webp?v=28" alt=""></button>
   <div class="top"><h1>בורחים<b>מהמצ</b></h1></div>
   <div class="best" id="bestLine"></div>
   <div class="ver" id="ver"></div>
-  <button class="big" id="playBtn"><img class="ic" src="ui/run.webp?v=27" alt=""> רוצו!</button>
-  <div class="row trio"><button id="shopBtn"><img src="ui/chars.webp?v=27" alt="">דמויות</button><button id="boardBtn"><img src="ui/trophy.webp?v=27" alt="">שיאים</button><button id="howBtn"><span class="q">?</span>איך משחקים</button></div>
+  <button class="big" id="playBtn"><img class="ic" src="ui/run.webp?v=28" alt=""> רוצו!</button>
+  <div class="row trio"><button id="shopBtn"><img src="ui/chars.webp?v=28" alt="">דמויות</button><button id="boardBtn"><img src="ui/trophy.webp?v=28" alt="">שיאים</button><button id="howBtn"><span class="q">?</span>איך משחקים</button></div>
 </section>
 
 <section class="screen dark" id="how" hidden>
@@ -154,14 +154,14 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
     <li><svg viewBox="0 0 58 58"><path d="M12 29h34M20 20l-9 9 9 9M38 20l9 9-9 9" fill="none" stroke="#ffcf3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>מחליקים הצידה</b>עוברים נתיב, ובפנייה - פונים</div></li>
     <li><svg viewBox="0 0 58 58"><path d="M29 47V13M18 23l11-11 11 11" fill="none" stroke="#ffcf3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>מחליקים למעלה</b>קופצים מעל בורות, שקי חול וניידות</div></li>
     <li><svg viewBox="0 0 58 58"><path d="M29 11v34M18 35l11 11 11-11" fill="none" stroke="#ffcf3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>מחליקים למטה</b>מתכופפים מתחת לרשתות</div></li>
-    <li><img src="ui/p-chute.webp?v=27" alt=""><div><b>לוקחים מצנח</b>לפני המקפצה למטוסים - בלעדיו אסור ליפול</div></li>
-    <li><img src="ui/siren.webp?v=27" alt=""><div><b>נתקלתם? המצ מתקרב</b>נתקלתם שוב - נתפסתם</div></li>
+    <li><img src="ui/p-chute.webp?v=28" alt=""><div><b>לוקחים מצנח</b>לפני המקפצה למטוסים - בלעדיו אסור ליפול</div></li>
+    <li><img src="ui/siren.webp?v=28" alt=""><div><b>נתקלתם? המצ מתקרב</b>נתקלתם שוב - נתפסתם</div></li>
   </ul>
   <button id="howBack">הבנתי</button>
 </section>
 
 <section class="screen" id="shop" hidden>
-  <div class="top"><h2><img class="hic" src="ui/chars.webp?v=27" alt=""> דמויות</h2><div class="wal big2" id="shWallet"></div></div>
+  <div class="top"><h2><img class="hic" src="ui/chars.webp?v=28" alt=""> דמויות</h2><div class="wal big2" id="shWallet"></div></div>
   <div class="shname" id="shName"></div>
   <div class="note shdesc" id="shDesc"></div>
   <div class="row shrow"><button id="shPrev" aria-label="הקודם">▶</button><button class="big" id="shAct"></button><button id="shNext" aria-label="הבא">◀</button></div>
@@ -170,9 +170,9 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
 </section>
 
 <section class="screen dark" id="pause" hidden>
-  <h2><img class="hic" src="ui/pause.webp?v=27" alt=""> הפסקה</h2>
+  <h2><img class="hic" src="ui/pause.webp?v=28" alt=""> הפסקה</h2>
   <button class="big" id="resumeBtn">▶ ממשיכים לרוץ</button>
-  <button id="quitBtn"><img class="ic" src="ui/home.webp?v=27" alt=""> יציאה לתפריט</button>
+  <button id="quitBtn"><img class="ic" src="ui/home.webp?v=28" alt=""> יציאה לתפריט</button>
 </section>
 
 <section class="screen dark" id="over" hidden>
@@ -180,15 +180,15 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
   <div class="caught" id="overLine"></div>
   <div class="bigscore" id="overScore">0</div>
   <div class="stats"><span id="overCoins"></span><span id="overMeters"></span></div>
-  <div class="rec" id="overRec" hidden><img class="ic" src="ui/trophy.webp?v=27" alt=""> שיא חדש!</div>
+  <div class="rec" id="overRec" hidden><img class="ic" src="ui/trophy.webp?v=28" alt=""> שיא חדש!</div>
   <div class="note" id="overBest"></div>
   <div class="note" id="overWallet"></div>
-  <button class="big" id="againBtn"><img class="ic" src="ui/again.webp?v=27" alt=""> עוד ריצה</button>
-  <div class="row"><button id="overBoardBtn"><img class="ic" src="ui/trophy.webp?v=27" alt=""> טבלה</button><button id="overMenuBtn"><img class="ic" src="ui/home.webp?v=27" alt=""> תפריט</button></div>
+  <button class="big" id="againBtn"><img class="ic" src="ui/again.webp?v=28" alt=""> עוד ריצה</button>
+  <div class="row"><button id="overBoardBtn"><img class="ic" src="ui/trophy.webp?v=28" alt=""> טבלה</button><button id="overMenuBtn"><img class="ic" src="ui/home.webp?v=28" alt=""> תפריט</button></div>
 </section>
 
 <section class="screen dark" id="ranks" hidden>
-  <h2><img class="hic" src="ui/trophy.webp?v=27" alt=""> טבלת שיאים</h2>
+  <h2><img class="hic" src="ui/trophy.webp?v=28" alt=""> טבלת שיאים</h2>
   <div class="tabs"><button id="bTabDay" class="on">היום</button><button id="bTabAll">כל הזמנים</button></div>
   <ul id="bList"></ul>
   <div class="note" id="bNote"></div>
@@ -209,6 +209,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script type="module" src="game.js?v=27"></script>
+<script type="module" src="game.js?v=28"></script>
 </body>
 </html>

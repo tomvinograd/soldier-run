@@ -12,127 +12,167 @@
 <title>בורחים מהמצ</title>
 <script>if (window.top === window && !/^(localhost|127\.)/.test(location.hostname) && !window.SR_TEST && !navigator.webdriver && !/[?&]icon/.test(location.search)) location.replace('https://tomvinograd.github.io/shalishoot/#run');</script>
 <style>
-:root { color-scheme: dark; --bg: #1d2214; --panel: #2d3520; --line: #6b7a40; --fg: #f6f2dc; --dim: #cfc9a8; --hot: #e8552b; --gold: #ffcf3a; }
+@font-face { font-family: 'Rubik'; font-weight: 500 900; font-display: swap; src: url(fonts/rubik-he.woff2) format('woff2'); unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: 'Rubik'; font-weight: 500 900; font-display: swap; src: url(fonts/rubik-la.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-200B, U+2011-206F, U+2212; }
+:root { color-scheme: dark; --bg: #1d2214; --panel: #333d22; --panel2: #262e19; --line: #75864a; --fg: #fbf7e4; --dim: #d3cdb0; --hot: #f0602c; --hot2: #cf3f16; --gold: #ffcf3a; --ink: #14180c; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
-body { color: var(--fg); font-family: system-ui, "Segoe UI", Arial, sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
+body { color: var(--fg); font-family: Rubik, system-ui, "Segoe UI", Arial, sans-serif; font-weight: 500; -webkit-user-select: none; user-select: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
 canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 button, input { font: inherit; }
-button { color: var(--fg); background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
-button:active { transform: translateY(1px); }
+button { color: var(--fg); background: linear-gradient(#414d2b, #303a1f); border: 1.5px solid var(--line); border-radius: 10px; padding: 12px; font-weight: 700; cursor: pointer; touch-action: manipulation; box-shadow: 0 3px 0 #171c0e, inset 0 1px 0 rgba(255,255,255,.13); }
+button:active { transform: translateY(2px); box-shadow: 0 1px 0 #171c0e, inset 0 1px 0 rgba(255,255,255,.13); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--gold); }
-.big { background: var(--hot); border-color: var(--gold); font-size: 24px; padding: 14px; box-shadow: 0 4px 0 #7a2410; }
-.screen { position: fixed; inset: 0; z-index: 5; overflow-y: auto; padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.screen > * { width: 100%; max-width: 380px; flex-shrink: 0; }
-.screen.dark { background: rgba(18, 22, 12, .88); justify-content: safe center; }
-#menu { justify-content: flex-end; background: linear-gradient(to bottom, rgba(18,22,12,.55) 0%, rgba(18,22,12,0) 30%, rgba(18,22,12,0) 45%, rgba(18,22,12,.9) 75%); }
-#shop { justify-content: flex-end; background: linear-gradient(to bottom, rgba(18,22,12,.6) 0%, rgba(18,22,12,0) 22%, rgba(18,22,12,0) 50%, rgba(18,22,12,.92) 78%); }
-#shop .top { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
-.wal { font-weight: 900; color: var(--gold); white-space: nowrap; }
-.wal .coin, #shAct .coin, #overWallet .coin { width: 15px; height: 15px; vertical-align: -2px; }
-.big2 { font-size: 22px; text-shadow: 0 2px 3px #000; margin-top: 4px; }
-.shname { font-size: 30px; font-weight: 900; color: var(--fg); text-shadow: 0 3px 4px #000; }
-.shdesc { min-height: 1.4em; color: var(--fg); text-shadow: 0 2px 3px #000; }
+.big { background: linear-gradient(#ff8140, var(--hot) 45%, var(--hot2)); border-color: #ffc27a; font-size: 25px; font-weight: 900; padding: 13px; box-shadow: 0 5px 0 #7c230a, 0 10px 22px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.4); text-shadow: 0 2px 0 rgba(110,28,4,.7); }
+.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #7c230a, inset 0 1px 0 rgba(255,255,255,.4); }
+.screen { position: fixed; inset: 0; z-index: 5; overflow-y: auto; padding: calc(18px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.screen > * { width: 100%; max-width: 360px; flex-shrink: 0; }
+.screen:not([hidden]) > * { animation: rise .32s ease-out backwards; }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+.screen.dark { background: rgba(20, 25, 13, .86); justify-content: safe center; }
+#menu { justify-content: flex-end; background: linear-gradient(to top, rgba(16,20,10,.82) 0%, rgba(16,20,10,.5) 24%, rgba(16,20,10,0) 42%); }
+#shop { justify-content: flex-end; background: linear-gradient(to top, rgba(16,20,10,.92) 0%, rgba(16,20,10,.72) 30%, rgba(16,20,10,0) 48%); }
+.screen > .top { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 50%; margin-left: -180px; width: 360px; }
+@media (max-width: 400px) { .screen > .top { margin-left: -46vw; width: 92vw; } }
+.wal { font-weight: 800; color: var(--gold); white-space: nowrap; }
+.wal .coin, #shAct .coin, #overWallet .coin { width: 17px; height: 17px; vertical-align: -3px; }
+.big2 { font-size: 22px; paint-order: stroke fill; -webkit-text-stroke: 5px #2a1c08; margin-top: 6px; }
+.shname { font-size: 32px; font-weight: 900; color: var(--fg); text-shadow: 0 3px 5px rgba(0,0,0,.7); line-height: 1.1; }
+.shdesc { min-height: 1.4em; color: var(--fg); text-shadow: 0 2px 3px rgba(0,0,0,.7); margin-top: -6px; }
 .shrow { align-items: stretch; }
-.shrow > button:not(.big) { flex: 0 0 58px; font-size: 22px; }
-#shAct { font-size: 21px; line-height: 1.15; }
-#shAct small { display: block; font-size: 13px; font-weight: 700; opacity: .85; }
-#shAct.dim { background: #4b4b40; border-color: #77776a; box-shadow: 0 4px 0 #2a2a22; }
-#shAct.chosen { background: #3d7a32; border-color: #9be38a; box-shadow: 0 4px 0 #1f4418; }
-#menu .top { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
-h1 { font-size: 44px; font-weight: 900; color: var(--gold); text-shadow: 0 3px 0 #5a3a08, 0 0 18px rgba(0,0,0,.6); line-height: 1.05; }
-h2 { font-size: 30px; font-weight: 900; color: var(--gold); text-shadow: 0 3px 0 #5a3a08; }
-.tag { color: var(--fg); font-weight: 700; text-shadow: 0 2px 4px #000; margin-top: 4px; }
+.shrow > button:not(.big) { flex: 0 0 56px; font-size: 20px; }
+#shAct { font-size: 20px; line-height: 1.15; min-height: 58px; }
+#shAct small { display: block; font-size: 13px; font-weight: 600; opacity: .9; }
+#shAct.dim { background: linear-gradient(#5c5c50, #45453b); border-color: #86867a; box-shadow: 0 5px 0 #26261f; text-shadow: none; }
+#shAct.chosen { background: linear-gradient(#5fae48, #3b8230); border-color: #a9ec98; box-shadow: 0 5px 0 #1f4418; text-shadow: 0 2px 0 rgba(10,50,5,.6); }
+.dots { display: flex; justify-content: center; gap: 7px; height: 8px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,.3); }
+.dots i.own { background: #a9ec98; } .dots i.on { background: var(--gold); transform: scale(1.35); }
+.plain { background: none; border-color: transparent; box-shadow: none; color: var(--dim); padding: 8px; }
+.plain:active { box-shadow: none; }
+/* the name of the game */
+h1 { font-size: 60px; font-weight: 900; line-height: .92; letter-spacing: -1px; color: #ffd23f; paint-order: stroke fill; -webkit-text-stroke: 9px #2a1c08; filter: drop-shadow(0 5px 0 #2a1c08) drop-shadow(0 9px 12px rgba(0,0,0,.35)); }
+h1 b { display: block; font-weight: 900; color: #fff; font-size: 72px; }
+h2 { font-size: 31px; font-weight: 900; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 6px #2a1c08; }
 p, .note { color: var(--dim); line-height: 1.45; }
-.row { display: flex; gap: 8px; }
+.row { display: flex; gap: 10px; }
 .row > * { flex: 1; }
-input[type=text] { width: 100%; background: rgba(0,0,0,.55); color: var(--fg); border: 2px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; font-weight: 700; }
-.help { font-size: 14px; color: var(--dim); background: rgba(0,0,0,.45); border-radius: 10px; padding: 8px 10px; line-height: 1.6; }
-.help b { color: var(--fg); }
-.best { font-weight: 800; color: var(--gold); text-shadow: 0 2px 3px #000; }
+.trio > button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 4px 8px; font-size: 15px; }
+.trio img { width: 38px; height: 38px; }
+.trio .q { width: 38px; height: 38px; border-radius: 50%; border: 2.5px solid #b98a4a; background: #46532d; color: #fff3cf; font-size: 23px; font-weight: 900; line-height: 33px; }
+.best { font-weight: 700; color: var(--gold); text-shadow: 0 2px 3px rgba(0,0,0,.8); }
+.best .ic { width: 1.5em; height: 1.5em; }
+/* how to play */
+.how { list-style: none; text-align: right; display: grid; gap: 14px; }
+.how li { display: flex; align-items: center; gap: 14px; line-height: 1.35; color: var(--dim); }
+.how b { display: block; color: var(--fg); font-size: 18px; font-weight: 800; }
+.how svg, .how img { flex: 0 0 58px; width: 58px; height: 58px; }
+.how svg { background: linear-gradient(#46532d, #303a1f); border-radius: 10px; }
 /* game HUD */
-#hud { position: fixed; z-index: 3; top: calc(8px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; direction: ltr; }
-#hud .box { background: rgba(0,0,0,.45); border-radius: 12px; padding: 4px 12px; font-weight: 900; text-shadow: 0 2px 2px #000; }
-#score { font-size: 30px; min-width: 70px; text-align: center; }
-#coins { font-size: 22px; display: flex; align-items: center; gap: 6px; }
-.coin { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background: url(ui/coin.webp?v=26) center / contain no-repeat; }
+#hud { position: fixed; z-index: 3; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; direction: ltr; }
+#score { position: absolute; left: 50%; transform: translateX(-50%); font-size: 40px; font-weight: 900; line-height: 1; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 6px rgba(28,22,10,.85); font-variant-numeric: tabular-nums; }
+#coins { font-size: 21px; font-weight: 800; display: flex; align-items: center; gap: 7px; background: rgba(28,32,16,.62); border: 1.5px solid rgba(255,207,58,.55); border-radius: 10px; padding: 5px 11px 5px 7px; font-variant-numeric: tabular-nums; }
+#coins .coin { width: 26px; height: 26px; }
+#coins.pop .coin { animation: cpop2 .22s ease-out; }
+@keyframes cpop2 { 40% { transform: scale(1.35); } }
+.coin { display: inline-block; width: 20px; height: 20px; vertical-align: -3px; background: url(ui/coin.webp?v=27) center / contain no-repeat; }
 .ic { width: 1.45em; height: 1.45em; vertical-align: -0.38em; }
 .ics { width: 1.2em; height: 1.2em; vertical-align: -0.3em; }
 .hic { width: 1.25em; height: 1.25em; vertical-align: -0.22em; }
 .bic { width: 100%; height: 100%; display: block; }
-.emb { width: 92px; height: 92px; display: block; margin: 0 auto 2px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.45)); }
-.pow { display: flex; align-items: center; gap: 6px; }
+.pow { display: flex; align-items: center; gap: 8px; }
 .pow span { flex: 1; }
-.pic { width: 30px; height: 30px; flex: none; }
-#pauseBtn { pointer-events: auto; width: 48px; height: 48px; padding: 0; background: none; border: 0; box-shadow: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
-#pows { position: fixed; z-index: 3; top: calc(64px + env(safe-area-inset-top)); left: 10px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; direction: ltr; }
-.pow { background: rgba(0,0,0,.5); border-radius: 10px; padding: 4px 8px; font-weight: 800; font-size: 14px; width: 120px; }
-.pow i { display: block; height: 5px; border-radius: 3px; background: var(--gold); margin-top: 3px; }
-#toast { position: fixed; z-index: 4; top: 26%; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.6); border: 2px solid var(--gold); border-radius: 14px; padding: 8px 16px; font-weight: 900; font-size: 20px; white-space: pre; text-align: center; pointer-events: none; transition: opacity .25s; text-shadow: 0 2px 2px #000; }
+.pic { width: 42px; height: 42px; flex: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+#pauseBtn { pointer-events: auto; width: 50px; height: 50px; padding: 0; background: none; border: 0; box-shadow: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+#pows { position: fixed; z-index: 3; top: calc(72px + env(safe-area-inset-top)); left: 12px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; direction: ltr; }
+.pow { width: 128px; animation: rise .25s ease-out; font-size: 0; }
+.pow i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(#ffe58a, #ffb52a); box-shadow: 0 0 0 2px rgba(28,22,10,.7); }
+#alarm i { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; will-change: opacity; transition: opacity .1s; }
+#alarm .r { background: radial-gradient(ellipse 85% 75% at 50% 50%, rgba(255,30,30,0) 62%, rgba(255,30,30,.55) 100%); }
+#alarm .b { background: radial-gradient(ellipse 85% 75% at 50% 50%, rgba(30,90,255,0) 62%, rgba(30,90,255,.6) 100%); }
+#toast { position: fixed; z-index: 7; top: 26%; left: 50%; transform: translateX(-50%); background: rgba(28,32,16,.86); border: 1.5px solid var(--gold); border-radius: 10px; padding: 10px 18px; font-weight: 800; font-size: 20px; white-space: pre; text-align: center; pointer-events: none; transition: opacity .25s; }
 #toast.off { opacity: 0; }
-#count { position: fixed; z-index: 6; top: 42%; left: 50%; transform: translate(-50%, -50%); font-size: 130px; font-weight: 900; color: var(--gold); text-shadow: 0 4px 0 #000, 0 0 24px rgba(0,0,0,.7); pointer-events: none; }
+#count { position: fixed; z-index: 6; top: 42%; left: 50%; transform: translate(-50%, -50%); font-size: 150px; font-weight: 900; color: var(--gold); paint-order: stroke fill; -webkit-text-stroke: 14px #2a1c08; pointer-events: none; }
 #count.pop { animation: cpop .45s ease-out; }
 @keyframes cpop { from { transform: translate(-50%, -50%) scale(1.8); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 #hint { position: fixed; z-index: 4; top: 38%; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: 900; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
-/* end screen */
-.caught { font-size: 18px; font-weight: 800; color: var(--fg); }
-.bigscore { font-size: 54px; font-weight: 900; color: var(--gold); line-height: 1; text-shadow: 0 3px 0 #5a3a08; }
-.stats { display: flex; justify-content: center; gap: 16px; font-weight: 800; color: var(--dim); }
-.rec { color: #7dff8a; font-weight: 900; font-size: 20px; }
+/* end screen: the arrest above, the result below */
+#over { justify-content: flex-end; background: linear-gradient(to top, rgba(16,20,10,.96) 0%, rgba(16,20,10,.88) 46%, rgba(16,20,10,0) 68%); gap: 9px; }
+.caught { font-size: 17px; font-weight: 600; color: var(--fg); line-height: 1.35; }
+.bigscore { font-size: 66px; font-weight: 900; color: #fff; line-height: 1; paint-order: stroke fill; -webkit-text-stroke: 8px #2a1c08; font-variant-numeric: tabular-nums; }
+.stats { display: flex; justify-content: center; gap: 22px; font-weight: 700; font-size: 18px; color: var(--fg); }
+.stats .ic { width: 1.35em; height: 1.35em; vertical-align: -0.33em; }
+.rec { color: var(--gold); font-weight: 900; font-size: 21px; }
+.note:empty { display: none; }
+#overWallet { font-size: 15px; margin-bottom: 4px; }
 /* board */
-.tabs { display: flex; gap: 6px; }
-.tabs button { flex: 1; padding: 8px; }
-.tabs button.on { background: var(--line); border-color: var(--gold); }
-#bList { list-style: none; text-align: right; max-height: calc(100dvh - 250px); overflow-y: auto; border: 2px solid var(--line); border-radius: 10px; background: rgba(0,0,0,.35); }
-#bList li { display: flex; gap: 10px; padding: 8px 12px; border-bottom: 1px solid rgba(255,255,255,.08); align-items: center; }
-#bList li b { width: 30px; text-align: center; }
+.tabs { display: flex; gap: 8px; }
+.tabs button { flex: 1; padding: 9px; }
+.tabs button.on { background: linear-gradient(#7d8e4f, #64743c); border-color: var(--gold); }
+#bList { list-style: none; text-align: right; max-height: calc(100dvh - 270px); overflow-y: auto; }
+#bList li { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.1); align-items: center; }
+#bList li b { width: 30px; text-align: center; font-weight: 800; }
 #bList li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#bList li em { font-style: normal; font-weight: 900; color: var(--gold); }
-#bList li.me { background: rgba(255, 207, 58, .15); }
+#bList li em { font-style: normal; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+#bList li.me { background: rgba(255, 207, 58, .16); border-radius: 8px; }
 .small { padding: 8px 12px; font-size: 15px; }
-#muteBtn { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: 12px; width: 50px; height: 50px; padding: 2px; background: rgba(0,0,0,.35); border-radius: 50%; }
+#muteBtn { position: absolute; z-index: 2; top: calc(12px + env(safe-area-inset-top)); left: 12px; width: 46px; height: 46px; padding: 2px; background: rgba(28,32,16,.55); border-radius: 50%; box-shadow: none; }
 body.iconmode .screen, body.iconmode #hud { display: none !important; }
 .ver { position: absolute; bottom: calc(4px + env(safe-area-inset-bottom)); left: 8px; width: auto !important; font-size: 11px; color: rgba(255,255,255,.45); }
 #err { position: fixed; inset: auto 10px 10px 10px; z-index: 9; background: #600; color: #fff; padding: 10px; border-radius: 8px; font-size: 14px; direction: ltr; }
+@media (max-height: 620px) { h1 { font-size: 46px; } h1 b { font-size: 55px; } .bigscore { font-size: 52px; } .how { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .screen:not([hidden]) > *, .pow { animation: none; } #alarm i { transition: opacity .6s; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
 <div id="hud" hidden>
-  <button id="pauseBtn" aria-label="הפסקה"><img class="bic" src="ui/pause.webp?v=26" alt=""></button>
-  <div class="box" id="score">0</div>
-  <div class="box" id="coins"><span class="coin"></span><span id="coinN">0</span></div>
+  <button id="pauseBtn" aria-label="הפסקה"><img class="bic" src="ui/pause.webp?v=27" alt=""></button>
+  <div id="score">0</div>
+  <div id="coins"><span class="coin"></span><span id="coinN">0</span></div>
 </div>
+<div id="alarm"><i class="r"></i><i class="b"></i></div>
 <div id="pows"></div>
 <div id="toast" class="off"></div>
 <div id="count" hidden></div>
 <div id="hint" hidden></div>
 
 <section class="screen" id="menu">
-  <button id="muteBtn" aria-label="צליל"><img class="bic" src="ui/snd-on.webp?v=26" alt=""></button>
-  <div class="top"><img class="emb" src="ui/emblem.webp?v=26" alt=""><h1>בורחים<br>מהמצ</h1><div class="tag">רצים, קופצים ומתחמקים - ושלא יתפסו אותך!</div></div>
+  <button id="muteBtn" aria-label="צליל"><img class="bic" src="ui/snd-on.webp?v=27" alt=""></button>
+  <div class="top"><h1>בורחים<b>מהמצ</b></h1></div>
   <div class="best" id="bestLine"></div>
   <div class="ver" id="ver"></div>
-  <button class="big" id="playBtn"><img class="ic" src="ui/run.webp?v=26" alt=""> רוצו!</button>
-  <div class="row"><button id="shopBtn"><img class="ic" src="ui/chars.webp?v=26" alt=""> דמויות <span id="shopBtnN" class="wal"></span></button><button id="boardBtn"><img class="ic" src="ui/trophy.webp?v=26" alt=""> שיאים</button></div>
-  <div class="help"><b>⬅ ➡</b> נתיב · <b>⬆</b> קפיצה · <b>⬇</b> התכופפות<br>צומת - בוחרים צד · בור - קופצים · ניידת ממול - זזים או קופצים מעליה<br>חיל הים - קופצים בין ספינות · חיל האוויר - מקפצה למטוסים (בלי <img class="ics" src="ui/p-chute.webp?v=26" alt=""> מצנח אסור ליפול)<br>נתקלתם? המצ מתקרב. פעמיים - נתפסתם!</div>
+  <button class="big" id="playBtn"><img class="ic" src="ui/run.webp?v=27" alt=""> רוצו!</button>
+  <div class="row trio"><button id="shopBtn"><img src="ui/chars.webp?v=27" alt="">דמויות</button><button id="boardBtn"><img src="ui/trophy.webp?v=27" alt="">שיאים</button><button id="howBtn"><span class="q">?</span>איך משחקים</button></div>
+</section>
+
+<section class="screen dark" id="how" hidden>
+  <h2>איך משחקים</h2>
+  <ul class="how">
+    <li><svg viewBox="0 0 58 58"><path d="M12 29h34M20 20l-9 9 9 9M38 20l9 9-9 9" fill="none" stroke="#ffcf3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>מחליקים הצידה</b>עוברים נתיב, ובפנייה - פונים</div></li>
+    <li><svg viewBox="0 0 58 58"><path d="M29 47V13M18 23l11-11 11 11" fill="none" stroke="#ffcf3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>מחליקים למעלה</b>קופצים מעל בורות, שקי חול וניידות</div></li>
+    <li><svg viewBox="0 0 58 58"><path d="M29 11v34M18 35l11 11 11-11" fill="none" stroke="#ffcf3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><b>מחליקים למטה</b>מתכופפים מתחת לרשתות</div></li>
+    <li><img src="ui/p-chute.webp?v=27" alt=""><div><b>לוקחים מצנח</b>לפני המקפצה למטוסים - בלעדיו אסור ליפול</div></li>
+    <li><img src="ui/siren.webp?v=27" alt=""><div><b>נתקלתם? המצ מתקרב</b>נתקלתם שוב - נתפסתם</div></li>
+  </ul>
+  <button id="howBack">הבנתי</button>
 </section>
 
 <section class="screen" id="shop" hidden>
-  <div class="top"><h2><img class="hic" src="ui/chars.webp?v=26" alt=""> דמויות</h2><div class="wal big2" id="shWallet"></div></div>
+  <div class="top"><h2><img class="hic" src="ui/chars.webp?v=27" alt=""> דמויות</h2><div class="wal big2" id="shWallet"></div></div>
   <div class="shname" id="shName"></div>
   <div class="note shdesc" id="shDesc"></div>
   <div class="row shrow"><button id="shPrev" aria-label="הקודם">▶</button><button class="big" id="shAct"></button><button id="shNext" aria-label="הבא">◀</button></div>
-  <div class="note" id="shIdx"></div>
-  <button id="shBack">חזרה</button>
+  <div class="dots" id="shIdx"></div>
+  <button id="shBack" class="plain">חזרה</button>
 </section>
 
 <section class="screen dark" id="pause" hidden>
-  <h2><img class="hic" src="ui/pause.webp?v=26" alt=""> הפסקה</h2>
+  <h2><img class="hic" src="ui/pause.webp?v=27" alt=""> הפסקה</h2>
   <button class="big" id="resumeBtn">▶ ממשיכים לרוץ</button>
-  <button id="quitBtn"><img class="ic" src="ui/home.webp?v=26" alt=""> יציאה לתפריט</button>
+  <button id="quitBtn"><img class="ic" src="ui/home.webp?v=27" alt=""> יציאה לתפריט</button>
 </section>
 
 <section class="screen dark" id="over" hidden>
@@ -140,15 +180,15 @@ body.iconmode .screen, body.iconmode #hud { display: none !important; }
   <div class="caught" id="overLine"></div>
   <div class="bigscore" id="overScore">0</div>
   <div class="stats"><span id="overCoins"></span><span id="overMeters"></span></div>
-  <div class="rec" id="overRec" hidden><img class="ic" src="ui/trophy.webp?v=26" alt=""> שיא חדש!</div>
+  <div class="rec" id="overRec" hidden><img class="ic" src="ui/trophy.webp?v=27" alt=""> שיא חדש!</div>
   <div class="note" id="overBest"></div>
   <div class="note" id="overWallet"></div>
-  <button class="big" id="againBtn"><img class="ic" src="ui/again.webp?v=26" alt=""> עוד ריצה</button>
-  <div class="row"><button id="overBoardBtn"><img class="ic" src="ui/trophy.webp?v=26" alt=""> טבלה</button><button id="overMenuBtn"><img class="ic" src="ui/home.webp?v=26" alt=""> תפריט</button></div>
+  <button class="big" id="againBtn"><img class="ic" src="ui/again.webp?v=27" alt=""> עוד ריצה</button>
+  <div class="row"><button id="overBoardBtn"><img class="ic" src="ui/trophy.webp?v=27" alt=""> טבלה</button><button id="overMenuBtn"><img class="ic" src="ui/home.webp?v=27" alt=""> תפריט</button></div>
 </section>
 
 <section class="screen dark" id="ranks" hidden>
-  <h2>🏆 טבלת שיאים</h2>
+  <h2><img class="hic" src="ui/trophy.webp?v=27" alt=""> טבלת שיאים</h2>
   <div class="tabs"><button id="bTabDay" class="on">היום</button><button id="bTabAll">כל הזמנים</button></div>
   <ul id="bList"></ul>
   <div class="note" id="bNote"></div>
@@ -169,6 +209,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   });
 }
 </script>
-<script type="module" src="game.js?v=26"></script>
+<script type="module" src="game.js?v=27"></script>
 </body>
 </html>

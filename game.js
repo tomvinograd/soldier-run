@@ -10,7 +10,7 @@
 // the road runs toward -z - so the camera code works as on a straight road, and after a corner the view
 // swings round to the new direction.
 import * as THREE from './lib/three.module.min.js';
-import { rboxG, ballG, cylG, leafG, frondG, tuftsG, rim, VMAT, bake, shade, softMan, makeSky, makeFx } from './look.js?v=29';
+import { rboxG, ballG, cylG, leafG, frondG, tuftsG, rim, VMAT, bake, shade, softMan, makeSky, makeFx } from './look.js?v=30';
 
 const $ = (id) => document.getElementById(id);
 // the daily run (v29): the road is made from numbers that depend only on the date, so everyone gets the same road.
@@ -36,7 +36,7 @@ const _G = GRAV;               // jump peak = v*v/2g = 2.1 m, 0.65 s in the air
 const PH = 1.8, SLIDE_H = 0.75, PW = 0.32, PD = 0.3, SLIDE_T = 0.62;
 const UP_RUN = 0.5, UP_AIR = 0.9;          // how far below a roof's edge I may be and still get onto it (running / in the air)
 const STEP = 1 / 120;
-const GAME_V = 29;   // shown on the menu; also in index.html (game.js?v=), the look.js import above and sw.js (CACHE)
+const GAME_V = 30;   // shown on the menu; also in index.html (game.js?v=), the look.js import above and sw.js (CACHE)
 const HALF_ROAD = 4.05;                     // the corner square is 8.1 x 8.1
 const speedAt = (t) => 13 + 29 * (1 - Math.exp(-t / 140));   // 13 m/s, 23 after a minute, 29.5 after two, 34 after three, max 42 (Tom: harder)
 // the speed a run has at metre d (it depends only on the time since the start, so also only on the way): for the daily road
@@ -365,9 +365,7 @@ const iconTex = {
   }),
   x2: canvasTex(128, 128, (g) => { g.fillStyle = '#1f6f3a'; g.fillRect(0, 0, 128, 128); heText(g, 'x2', 64, 68, '900 70px Arial', '#ffe14a'); }),
 };
-// Tom's icon sheet (8 Dec, tests/cut_run_icons.py -> ui/*.webp): bubbles for the power-ups in the world
-const BUBBLE = {};
-for (const k of ['magnet', 'shield', 'x2', 'chute']) new THREE.TextureLoader().load(`ui/p-${k}.webp?v=${GAME_V}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; BUBBLE[k] = t; });
+// Tom's icon sheet (8 Dec, tests/cut_run_icons.py -> ui/*.webp)
 const ICON = (n, c = 'ic') => `<img class="${c}" src="ui/${n}.webp?v=${GAME_V}" alt="">`;
 for (const n of ['siren', 'medal', 'snd-off', 'p-magnet', 'p-shield', 'p-x2', 'p-chute']) new Image().src = `ui/${n}.webp?v=${GAME_V}`;   // ready before they show
 const POWER = {
@@ -398,11 +396,11 @@ const beamGeo = new THREE.PlaneGeometry(4.6, 11, 1, 4); beamGeo.rotateX(-Math.PI
 // ---------- 3D models made from Tom's pictures (tests/make_model.py packs them: rigged, small) ----------
 const MODELS = {};
 const LOADING = {};
-const loadModel = (name) => LOADING[name] || (LOADING[name] = fetchModel(name).catch((e) => { delete LOADING[name]; throw e; }));
-async function fetchModel(name) {
+const loadModel = (name, ext) => LOADING[name] || (LOADING[name] = fetchModel(name, ext || 'jpg').catch((e) => { delete LOADING[name]; throw e; }));
+async function fetchModel(name, ext) {
   const [buf, img] = await Promise.all([
     fetch(`models/${name}.bin?v=${GAME_V}`).then((r) => { if (!r.ok) throw new Error('model ' + r.status); return r.arrayBuffer(); }),
-    new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `models/${name}.jpg?v=${GAME_V}`; }),
+    new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `models/${name}.${ext}?v=${GAME_V}`; }),
   ]);
   const hl = new DataView(buf).getUint32(0, true);
   const h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl)));
@@ -440,6 +438,13 @@ async function fetchModel(name) {
   for (let i = 0; i < n; i++) { const y = pos[i * 3 + 1]; if (y > 1.05 && y < 1.35 && Math.abs(pos[i * 3]) < 0.2) back = Math.max(back, pos[i * 3 + 2]); }
   MODELS[name] = { g, mat: new THREE.MeshLambertMaterial({ map: tex }), joints: h.joints, back };
   MODELS[name].mat = h.static ? MODELS[name].mat : rim(MODELS[name].mat, 0.45);
+  if (h.parts) {
+    const M = MODELS[name]; let at = 0;
+    if (h.ds) M.mat.side = THREE.DoubleSide;   // thin sheets: cloth, leaves
+    if (h.parts.length > 1) h.parts.forEach(([, k], i) => { g.addGroup(at, k, i); at += k; });
+    M.mats = h.parts.map(([k]) => (k === 'win' ? M_WIN : k.startsWith('lit:') ? new THREE.MeshBasicMaterial({ color: parseInt(k.slice(4), 16) }) : k === 'paint' ? 'paint' : M.mat));
+    M.paints = new Map();
+  }
 }
 function manShadow() {
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: TX.shadow, transparent: true, depthWrite: false }));
@@ -1185,6 +1190,90 @@ const ZK = [   // what makes each area different: rows across the road (how ofte
 // props keep away from corners (the other road passes there)
 const nearCorner = (seg, d, m) => d > seg.end - m || (seg.i > 0 && d < seg.start + m);
 
+// ---------- everything as a 3D model (Tom, 29 Dec): the shapes above are only for the moment before a model has arrived ----------
+const PAINTS = [0xd8dadc, 0x5a6068, 0xd04038, 0x3f77bd, 0xf4f4f2, 0xf0bf3a, 0x4fa39a];
+function thingMesh(name, paint) {
+  const M = MODELS[name];
+  const one = (m) => { if (m !== 'paint') return m; if (!M.paints.has(paint)) M.paints.set(paint, new THREE.MeshLambertMaterial({ map: M.mat.map, color: paint, side: M.mat.side })); return M.paints.get(paint); };
+  return new THREE.Mesh(M.g, !M.mats ? M.mat : M.mats.length > 1 ? M.mats.map(one) : one(M.mats[0]));
+}
+const any = (a) => a[Math.floor(Math.random() * a.length)];   // looks only: never part of the daily road
+const plate = (g, w, h, map, x, y, z) => add(g, new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }), x, y, z);
+const grown = (g, m) => { m.rotation.y = Math.random() * 6.28; m.scale.setScalar(0.86 + Math.random() * 0.3); };
+// a hole in the road that is really deep: it is drawn before everything else, then an invisible lid keeps the road from covering it (no stencil buffer: it made runs stall)
+const PIT_DARK = new THREE.MeshBasicMaterial({ color: 0x0c0805, depthTest: false, depthWrite: false });   // first the dark, then the walls over it
+const PIT_LID = new THREE.MeshBasicMaterial({ colorWrite: false });
+const PIT_ORDER = -7;   // while I fall into one I am drawn with it
+function deepHole(g, name, w, z0, z1) {
+  const lid = new THREE.PlaneGeometry(w * 2, z0 - z1); lid.rotateX(-Math.PI / 2);
+  for (const [m, o] of [[PIT_DARK, PIT_ORDER - 2], [PIT_LID, PIT_ORDER + 1]]) { const q = add(g, lid, m, 0, 0.014, (z0 + z1) / 2); q.renderOrder = o; q.userData.flat = true; }
+  const k = add(g, MODELS[name].g, MODELS[name].mat); k.renderOrder = PIT_ORDER - 1; k.userData.flat = true;
+}
+// kind: [models it needs, how it is put together]
+const say = (name) => (g) => { g.add(thingMesh(name)); };
+const THINGS = {
+  bags: ['bags'], wire: ['wire'], boom: ['boom'], net: ['net'], ramp: ['ramp'], bunker: ['bunker'], caravan: ['caravan'], ship: ['ship'], pad: ['pad'], plane: ['plane'], barricade: ['barricade'], canopy: ['canopy'],
+  civ: ['civ', (g) => g.add(thingMesh('civ', any(PAINTS)))],
+  asb: ['asb', (g) => { g.add(thingMesh('asb')); g.userData.sign = plate(g, 1.9, 0.5, TX.asbSign, 0, 2.75, 0.04); }],
+  pit: ['pit pitrim', (g) => { deepHole(g, 'pit', 4.0, -0.1, -3.3); g.add(thingMesh('pitrim')); }],
+  hole: ['hole holerim', (g) => { deepHole(g, 'hole', 0.98, -0.08, -2.48); g.add(thingMesh('holerim')); }],
+  car: ['civ', (g) => g.add(thingMesh('civ', any(PAINTS)))],
+  container: ['cont', (g) => { const M = MODELS.cont; M.tints = M.tints || [0xffffff, 0xffc9a0, 0xe8ffb8].map((c) => new THREE.MeshLambertMaterial({ map: M.mat.map, color: c })); add(g, M.g, any(M.tints)); }],
+  fence: ['fence', (g) => { g.userData.flat = true; g.add(thingMesh('fence')); }],
+  corner: ['corner tower', (g) => { g.add(thingMesh('corner')); g.userData.sign = plate(g, 3.4, 1.5, arrowTex[1], 0, 1.5, -4.59); const t = thingMesh('tower'); t.position.set(5.5, 0, -6.5); g.add(t); add(g, new THREE.PlaneGeometry(8.1, 8.1), asphMat, 0, 0.001, 0).rotation.x = -Math.PI / 2; }],
+  tee: ['tee', (g) => { g.add(thingMesh('tee')); plate(g, 4.6, 1.6, teeTex, 0, 1.5, -4.59); add(g, new THREE.PlaneGeometry(8.1, 8.1), asphMat, 0, 0.001, 0).rotation.x = -Math.PI / 2; }],
+  gate: ['gate', (g) => { g.add(thingMesh('gate')); g.userData.sign = plate(g, 9.8, 1.1, THEMES[0].gateTex, 0, 6.3, 0.27); plate(g, 1.3, 0.38, TX.sg, 7.4, 2.2, 0.64); }],
+  sign: ['sign', (g) => { g.add(thingMesh('sign')); g.userData.face = add(g, new THREE.PlaneGeometry(2.8, 1.22), new THREE.MeshLambertMaterial({ map: signTex[0] }), 0, 2.1, 0); }],
+  lamp: ['lamp', (g) => {
+    g.add(thingMesh('lamp'));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TX.glow, color: 0xffd98a, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 })); glow.scale.set(2.8, 2.8, 1); glow.position.set(0.93, 5.2, 0); g.add(glow);
+    const pool = add(g, new THREE.PlaneGeometry(8.5, 8.5, 1, 3), M_POOL, 2.2, 0.05, 0); pool.rotation.x = -Math.PI / 2; pool.renderOrder = 2;
+  }],
+  kiosk: ['kiosk', (g) => { g.add(thingMesh('kiosk')); plate(g, 2.4, 0.6, TX.shekem, 0, 3.14, 0.115); }],
+  glassTower: ['glassTower glassTower2 glassTower3', (g) => g.add(thingMesh(any(['glassTower', 'glassTower2', 'glassTower3'])))],
+  palm: ['palm', (g) => { const m = thingMesh('palm'); grown(g, m); g.add(m); }], eucalyptus: ['eucalyptus', (g) => { const m = thingMesh('eucalyptus'); grown(g, m); g.add(m); }],
+  cityTree: ['cityTree', (g) => { const m = thingMesh('cityTree'); m.scale.setScalar(0.92 + Math.random() * 0.16); g.add(m); }], rock: ['rock', (g) => { const m = thingMesh('rock'); grown(g, m); g.add(m); }],
+};
+for (const k of ['tower', 'barracks', 'tent', 'tank', 'flag', 'jeep', 'tankV', 'stoneBld', 'parade', 'matcal', 'bus', 'warship', 'buoy', 'lighthouse', 'crane', 'hangar', 'jet', 'ctower', 'office', 'picnic']) THINGS[k] = [k];
+function swapIn(kind) {   // the models of this kind are here: from now on it is built from them, and the ones already made change
+  const [need, put] = THINGS[kind], make = put || say(need), build = () => { const g = new THREE.Group(); make(g); return g; };
+  if (OB[kind]) OB[kind].build = build; else PROP[kind] = build;
+  const redo = (g) => {
+    const old = g.userData, n = shade(build());
+    g.traverse((m) => { if (m.isMesh) m.geometry.dispose(); }); g.clear();
+    for (const c of [...n.children]) g.add(c);
+    for (const k of ['sign', 'face']) if (old[k] && n.userData[k]) { const a = old[k], b = n.userData[k]; b.material.map = a.material.map; b.visible = a.visible; b.scale.copy(a.scale); }   // which words, which way
+    g.userData = n.userData;
+  };
+  for (const g of POOL[kind] || []) redo(g);
+  for (const o of OBS) if (o.kind === kind) redo(o.g);
+  for (const o of PROPS) if (o.kind === kind) redo(o.g);
+  while ((POOL[kind] || []).length < 2) { const g = shade(build()); world.add(g); give(kind, g); }   // two ready, so a run never stops to make one
+}
+const say2 = (kind) => { const [need, put] = THINGS[kind], g = new THREE.Group(); (put || say(need))(g); return g; };
+const ready = (g) => (renderer.compileAsync ? renderer.compileAsync(shade(g), camera, scene).catch(() => {}) : Promise.resolve());   // its shaders are made off to the side first: a run never stops for them
+const THING_READY = {};
+const loadThing = async (kind) => {
+  if (THING_READY[kind]) return;
+  THING_READY[kind] = 1;
+  try { for (const n of THINGS[kind][0].split(' ')) { await loadModel(n, n === 'cont' ? 'jpg' : 'webp'); if (MODELS[n].mat.map) renderer.initTexture(MODELS[n].mat.map); } await ready(say2(kind)); swapIn(kind); } catch (e) { delete THING_READY[kind]; console.warn(kind + ' model', e); }
+};
+(async () => {   // the road first, then what stands beside it: the area I start in, the next ones, the rest
+  const zone = (z) => THEMES[z].props.map((p) => p[0]).concat(THEMES[z].fence ? 'fence' : [], THEMES[z].lamps ? 'lamp' : [], THEMES[z].gate ? 'gate' : []);
+  const left = new Set(Object.keys(THINGS));
+  const next = () => {
+    for (const k of ['bags', 'wire', 'boom', 'net', 'ramp', 'corner', 'tee']) if (left.has(k)) return k;
+    const at = Math.floor(Math.max(0, S.dist) / ZONE_LEN);
+    for (const k of zone(zoneOf(at * ZONE_LEN))) if (left.has(k)) return k;
+    for (const k of ['pit', 'barricade', 'canopy', 'caravan', 'bunker', 'hole', 'asb', 'civ', 'ship', 'pad', 'plane']) if (left.has(k)) return k;
+    for (const z of [at + 1, at + 2]) for (const k of zone(zoneOf(z * ZONE_LEN))) if (left.has(k)) return k;
+    return [...left][0];
+  };
+  const run = async () => { while (left.size) { const k = next(); left.delete(k); await loadThing(k); } };
+  await Promise.resolve();   // the rest of this file first
+  await Promise.all([run(), run(), run()]);
+})();
+
 // ---------- coins (one instanced mesh) ----------
 const MAXC = 420;
 const coinGeo = (() => {
@@ -1253,20 +1342,39 @@ function groundAt(seg, d, x, y, tol, noPit) {
 }
 function coinsOver(o) { for (let dd = 0.6; dd < o.len - 0.3; dd += 2.4) coinAt(o.d + dd, o.lane, surfOf(o, o.d + dd) + 0.9); }
 function coinLine(lane, d0, d1, y) { for (let d = d0; d <= d1; d += 2.4) coinAt(d, lane, y === undefined ? 0.9 : y); }
+const BUBBLES = new Map();
+function bubbleMat(c, edge) {   // clear in the middle, bright at the edge, with a spot of light (its own tiny shader: the big ones made runs stall)
+  if (!BUBBLES.has(c)) BUBBLES.set(c, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uC: { value: new THREE.Color(c) }, uE: { value: new THREE.Color(edge) } },
+    vertexShader: 'varying vec3 vN, vP; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vP = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform vec3 uC, uE; varying vec3 vN, vP;
+      void main() {
+        vec3 n = normalize(vN), v = normalize(vP);
+        float f = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.4), s = smoothstep(0.975, 0.99, dot(n, normalize(vec3(-0.45, 0.62, 0.64)))) * 0.9;
+        gl_FragColor = vec4(mix(uC, uE, f) + s, clamp(0.12 + f * 0.85 + s, 0.0, 1.0));
+        #include <colorspace_fragment>
+      }`,
+  }));
+  return BUBBLES.get(c);
+}
+const POW_READY = {};
+const powReady = (type) => POW_READY[type] || (POW_READY[type] = loadModel('p_' + type, 'webp').then(async () => {
+  const g = new THREE.Group(); g.add(thingMesh('p_' + type)); add(g, ballG(0.64, 28, 18), type === 'x2' ? bubbleMat(0xffc08a, 0xff8a4a) : bubbleMat(0xb9d8ff, 0xc9a8ff));
+  await ready(g); POW_READY[type].ok = true;
+}));
+for (const k of ['magnet', 'shield', 'x2', 'chute']) powReady(k).catch(() => {});
 function spawnPow(lane, d, type) {
   type = type || pick(['magnet', 'shield', 'x2']);
   const g = take('pow', () => {
-    const gg = new THREE.Group();
-    const b = add(gg, boxG(0.7, 0.7, 0.7), new THREE.MeshBasicMaterial({ map: iconTex.magnet }), 0, 0, 0);
-    const ring = add(gg, new THREE.TorusGeometry(0.62, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffe14a }), 0, 0, 0);
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); sp.scale.set(1.35, 1.35, 1); sp.visible = false; gg.add(sp);
-    gg.userData = { b, ring, sp };
+    const gg = new THREE.Group(), in3 = new THREE.Group(); in3.scale.setScalar(1.3); gg.add(in3);
+    const ball = add(gg, ballG(0.64, 28, 18), bubbleMat(0xb9d8ff, 0xc9a8ff)); ball.renderOrder = 3;
+    gg.userData = { in3, ball };
     return gg;
   });
-  g.userData.b.material.map = iconTex[type]; g.userData.b.material.needsUpdate = true;
-  const bt = BUBBLE[type], ud = g.userData;   // Tom's bubble icon when it has loaded, else the drawn box
-  ud.sp.visible = !!bt; ud.b.visible = ud.ring.visible = !bt;
-  if (bt) { ud.sp.material.map = bt; ud.sp.material.needsUpdate = true; }
+  const ud = g.userData, name = 'p_' + type;
+  ud.ball.material = type === 'x2' ? bubbleMat(0xffc08a, 0xff8a4a) : bubbleMat(0xb9d8ff, 0xc9a8ff);
+  ud.in3.clear();
+  if (POW_READY[type] && POW_READY[type].ok) ud.in3.add(shade(thingMesh(name))); else { add(ud.in3, boxG(0.6, 0.6, 0.6), new THREE.MeshBasicMaterial({ map: iconTex[type] })); powReady(type).then(() => { ud.in3.clear(); ud.in3.add(shade(thingMesh(name))); }).catch(() => {}); }
   const seg = segAt(d);
   place(g, seg, d, LX[lane]);
   POWS.push({ g, type, d, p: g.position.clone(), got: false });
@@ -2055,6 +2163,7 @@ const chuteG = (() => {
     const a = (i * Math.PI) / 4, r = 1.75;
     g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(a) * r, 0.25, Math.sin(a) * r), new THREE.Vector3(0, -2.2, 0)]), lm));
   }
+  loadModel('chute', 'webp').then(async () => { const q = new THREE.Group(); q.add(thingMesh('chute')); await ready(q); g.clear(); g.add(shade(thingMesh('chute'))); }).catch(() => {});
   g.visible = false;
   world.add(g);   // beside the hero, in the turning world
   return g;
@@ -2104,7 +2213,7 @@ function draw(dt) {
   const fl = Math.floor(tt * 7) % 2;
   sirenR.color.setHex(fl ? 0xff2222 : 0x3a0808); sirenB.color.setHex(fl ? 0x0c1438 : 0x2a6cff);
   glowR.opacity = fl ? 0.85 : 0.04; glowB.opacity = fl ? 0.04 : 0.95;
-  for (const p of POWS) { p.g.position.y = 1.0 + Math.sin(tt * 3) * 0.15; p.g.userData.b.rotation.y = tt * 2; p.g.userData.ring.rotation.y = -tt * 1.5; p.g.userData.sp.material.rotation = Math.sin(tt * 2) * 0.15; }
+  for (const p of POWS) { p.g.position.y = 1.0 + Math.sin(tt * 3) * 0.15; p.g.userData.in3.rotation.y = -p.g.rotation.y + Math.sin(tt * 1.6) * 0.75; p.g.userData.in3.rotation.x = -0.3; }
   let n = 0;
   for (const cn of COINS) {
     if (cn.got || n >= MAXC || cn.d > S.dist + 200) continue;
@@ -2123,6 +2232,7 @@ function draw(dt) {
   const shadowG = groundAt(S.seg, S.dist, S.x, S.y + 0.01, 0);
   placeMan(hero, S.seg, S.dist, S.x, S.y, S.lean + S.heroTurn, shadowG);
   feet(dt, shadowG);
+  { const deep = S.pitFall && S.y < 0.1 && PITK !== 'sea' ? PIT_ORDER : 0; if (hero.deep !== deep) { hero.deep = deep; hero.root.traverse((m) => { m.renderOrder = deep; }); } }   // falling into a pit: seen inside it
   chuteG.visible = !!S.chuteOn;
   if (S.chuteOn) { chuteG.position.copy(hero.root.position); chuteG.position.y += 3.3; chuteG.rotation.y = hero.root.rotation.y; }
   const camT = S.high ? Math.max(shadowG, Math.min(S.y, 7.5)) : shadowG;   // up with the planes: stay at plane height, not the road between them
@@ -2154,7 +2264,7 @@ function draw(dt) {
     const a = Math.sin(tt * 0.25) * 0.5;
     wantPos.set(3.8 * Math.cos(a) + 0.5, 2.3, -5.6 - Math.sin(a) * 1.5); wantLook.set(0, 1.35, 1.2);
   } else if (S.state === 'caught' || S.state === 'over') {
-    const q = clamp(S.caughtT / 1.2, 0, 1), e = S.state === 'over' ? 1 : q * q * (3 - 2 * q), a = 2.66 * e, r = 6.6 - 1.4 * e;   // round me to the front: the arrest, above the end panel
+    const q = clamp(S.caughtT / 1.2, 0, 1), e = S.state === 'over' ? 1 : q * q * (3 - 2 * q), wall = hitKind === 'wall', a = (wall ? (S.x > 0 ? -1.2 : 1.2) : 2.66) * e, r = 6.6 - 1.4 * e;   // at a corner wall: from the side, the wall is where the front would be; otherwise round me to the front: the arrest, above the end panel
     wantPos.set(S.x + Math.sin(a) * r, 4.4 - 2.3 * e, Math.cos(a) * r); wantLook.set(S.x, 0.9 - 1.95 * e, 0.6 * e);
   } else {
     const up = Math.max(0, S.camY - 4);   // high up: a bit higher still, to see the next plane
@@ -2186,7 +2296,7 @@ WARM.push(() => {   // first of all one hidden sample of every kind of material:
 });
 for (const t of Object.values(TX)) WARM.push(() => renderer.initTexture(t));
 for (const t of [...signTex, ...arrowTex, teeTex, ...winTexes, ...THEMES.map((th) => th.gateTex).filter(Boolean)]) WARM.push(() => renderer.initTexture(t));
-for (let r = 0; r < 2; r++) for (const [set, name] of [[OB, 'ob'], [PROP, 'prop']]) for (const k of Object.keys(set)) if (k !== 'road' && k !== 'mpcar') WARM.push(() => { if ((POOL[k] || []).length > r) return; const g = bake(name === 'ob' ? OB[k].build() : PROP[k]()); world.add(g); give(k, g); });
+for (let r = 0; r < 2; r++) for (const [set, name] of [[OB, 'ob'], [PROP, 'prop']]) for (const k of Object.keys(set)) if (k !== 'road' && k !== 'mpcar' && k !== 'truck' && k !== 'cont' && !THINGS[k]) WARM.push(() => { if ((POOL[k] || []).length > r) return; const g = bake(name === 'ob' ? OB[k].build() : PROP[k]()); world.add(g); give(k, g); });
 for (const k of ['grass', 'flowers', 'dry']) for (let i = 0; i < 4; i++) WARM.push(() => tuftsG(k, i));
 let warmN = 0;
 WARM.push(shaders);
@@ -2346,4 +2456,4 @@ function warp(d) {   // tests: jump to metre d on a fresh straight stretch
   SEGS[0].end = d + 200;
   Object.assign(S, { dist: d, roadD: d - 40, propD: [d - 30, d - 30], fenceD: d - 36, lampD: d - 48, gateD: (Math.floor(d / ZONE_LEN) + 1) * ZONE_LEN, genD: d + 30, lastEnd: d, zone: zoneOf(d) });
 }
-window.SR = { rows: () => OBS.map((o) => [o.kind, o.lane, Math.round(o.d0 * 10) / 10]), daily: () => DAILY, segs: () => SEGS, zord: () => ZORD, warm: () => WARM.length, qual: setQual, info: () => ({ q: QUAL, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), S, act, start, warp, MODELS, pow: spawnPow, caught, hero: () => hero, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step, frameOnce: () => { spawnProps(); while (S.genD < S.dist + 190) if (genRow() === false) break; recycle(); } };
+window.SR = { progs: () => renderer.info.programs.map((p) => p.name + "|" + p.cacheKey + "|" + p.usedTimes), things: () => Object.keys(THINGS).filter((k) => !(OB[k] ? OB[k].build : PROP[k]).toString().includes('make(g)')), give: spawnObs, prop: (k, d, x, rot) => { const g = take(k, PROP[k]); place(g, segAt(d), d, x, rot || 0); PROPS.push({ kind: k, g, d }); return g; }, rows: () => OBS.map((o) => [o.kind, o.lane, Math.round(o.d0 * 10) / 10]), daily: () => DAILY, segs: () => SEGS, zord: () => ZORD, warm: () => WARM.length, qual: setQual, info: () => ({ q: QUAL, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), S, act, start, warp, MODELS, pow: spawnPow, caught, hero: () => hero, zones: (a) => { ZORD = a.slice(); ZBAG = []; }, zoneOf, sea: seaCrossing, sky: skyRoute, spawn: spawnObs, tee: addTee, CHARS, setHero, wallet: (n) => { if (n !== undefined) { wallet = n; walletLine(); } return wallet; }, OBS: () => OBS, COINS: () => COINS, SEGS: () => SEGS, step, frameOnce: () => { spawnProps(); while (S.genD < S.dist + 190) if (genRow() === false) break; recycle(); } };
